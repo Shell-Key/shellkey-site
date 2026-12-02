@@ -255,11 +255,15 @@
      --------------------------------------------------------------- */
   var contactForm = document.getElementById("contactForm");
   if (contactForm) {
+    // ELI services: preselect known service, retain its visible label for CRM/email.
+    var interestSelect = document.getElementById("qInterest");
+    var requestedInterest = new URLSearchParams(window.location.search).get("interest");
+    if (interestSelect && requestedInterest && Array.prototype.some.call(interestSelect.options,function(o){return o.value===requestedInterest;})) interestSelect.value=requestedInterest;
     contactForm.addEventListener("submit", function (e) {
       e.preventDefault();
       var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; };
       var lead = { kind: "contact", name: v("qName"), email: v("qEmail"), company: v("qCompany"),
-                   phone: v("qPhone"), interest: v("qInterest"), message: v("qMsg") };
+                   phone: v("qPhone"), interest: v("qInterest"), message: v("qMsg"), item_label: interestSelect && interestSelect.selectedIndex >= 0 ? interestSelect.options[interestSelect.selectedIndex].text : "" };
       if (!lead.name && !lead.email && !lead.message) return;
       var body = ["Name: " + lead.name, "Email: " + lead.email, "", lead.message, "", "— Sent from shellkey.company"].join("\n");
       setBusy(contactForm, true);

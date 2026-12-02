@@ -14,6 +14,7 @@
 //   AUTO_POST           "yes" = skip approval and post Facebook/Instagram as soon as written
 //   AGENT_KEY           password the daily timer uses to start the agent
 import { CATALOG } from "./_catalog.js";
+import { ELI_SERVICE } from "./_services.js";
 import { BRAND } from "./_brand.js";
 import { notify } from "./_lib.js";
 import { linkedinStatus, postToLinkedIn } from "./_linkedin.js";
@@ -53,7 +54,7 @@ const PROJECT_CONTROLS_SERVICE = {
   social: "assets/img/hero/Home.png",
   url: "https://shellkey.company/#contact"
 };
-const MARKETING_OFFERS = [...CATALOG, PROJECT_CONTROLS_SERVICE];
+const MARKETING_OFFERS = [ELI_SERVICE, ...CATALOG, PROJECT_CONTROLS_SERVICE];
 /* =================== END SERVICE CONFIGURATION =================== */
 const MODEL = "claude-sonnet-5-5";
 const GRAPH = "https://graph.facebook.com/v26.0";
@@ -92,7 +93,7 @@ async function pickProduct(db, day) {
     return Math.max(0, Math.round((Date.parse(day) - Date.parse(last[slug])) / 86400000));
   };
   const pool = MARKETING_OFFERS.filter((p) => !BRAND.never.includes(p.slug) &&
-    (BRAND.post_categories.includes(p.cat) || p.slug === PROJECT_CONTROLS_SERVICE.slug));
+    (BRAND.post_categories.includes(p.cat) || p.slug === PROJECT_CONTROLS_SERVICE.slug || p.slug === ELI_SERVICE.slug));
   let best = null, bestScore = -1;
   for (const p of pool) {
     let s = 0;
@@ -104,6 +105,7 @@ async function pickProduct(db, day) {
     // Give our professional service a regular opportunity to bring in
     // consulting clients, but still rotate and avoid consecutive repeats.
     if (p.slug === PROJECT_CONTROLS_SERVICE.slug) s += 28;
+    if (p.slug === ELI_SERVICE.slug) s += 45;
     s += Math.min(daysSince(p.slug), 30) * 3;      // waiting time matters most
     if (daysSince(p.slug) < 7) s -= 100;           // never the same product twice in a week
     if (s > bestScore) { best = p; bestScore = s; }
@@ -277,6 +279,7 @@ function systemPrompt() {
     "Every post must be newly phrased. Never reuse previous hooks, sentences or generic templates.",
     "Focus on attracting new customers as well as showcasing software: P6 schedule help, project controls specialists and branded reporting portals included with qualifying ongoing assignments.",
     "Use one relevant image supplied by the product/service record; do not claim that a demo video exists unless one is available.",
+    "For ELI and scheduling services, never publish rates or offer self-service demos. Invite a personalized worklist demonstration and contact for current rates.",
     "Where the link belongs, write exactly {LINK} on its own line. The system replaces it with a tracked link. Do not write any other URL except shellkey.company in the Instagram post.",
     "Reply with JSON only, no other text: {\"facebook\": \"...\", \"instagram\": \"...\", \"linkedin\": \"...\"}",
   ].join("\n");
@@ -443,9 +446,10 @@ async function addReels(env, day) {
     const id = r.meta.last_row_id, campaign = "p" + id;
     const link = trackedUrl(product.url, platform, campaign, "reel");
     const tag = product.tagline || product.name;
+    const reelAction = product.demo ? "Try the free demo" : "Contact Shell Key to learn more";
     const body = platform === "instagram"
-      ? `${tag}\nTry the free demo. Link in bio.\n\n#ShellKey #ProjectControls #Construction #Engineering #Reels`
-      : `${tag}\nTry the free demo 👇\n${link}`;
+      ? `${tag}\n${reelAction}. Link in bio.\n\n#ShellKey #ProjectControls #Construction #Engineering #Reels`
+      : `${tag}\n${reelAction} 👇\n${link}`;
     await env.DB.prepare("UPDATE posts SET body=?, link=?, campaign=? WHERE id=?").bind(body, link, campaign, id).run();
     created.push({ id, platform });
   }

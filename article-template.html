@@ -49,6 +49,20 @@
     .article-list a{display:block;padding:18px 20px;border:1px solid rgba(255,255,255,.12);border-radius:14px;text-decoration:none}
     .article-list a:hover{border-color:rgba(124,255,0,.6)}
     .article-list b{display:block;font-size:19px;margin-bottom:4px}
+
+    /* ELI ARTICLE GALLERY — responsive product-linked cards. */
+    .sk-article-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px;max-width:1200px;margin:24px auto}
+    .sk-article-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.15);border-radius:16px;background:rgba(255,255,255,.035)}
+    .sk-article-cover{display:block;background:#0b1426;aspect-ratio:16/9;overflow:hidden}
+    .sk-article-cover img{width:100%;height:100%;object-fit:contain;display:block}
+    .sk-article-content{padding:18px;display:flex;flex:1;flex-direction:column;gap:10px}
+    .sk-article-content h2{font-size:20px;line-height:1.35;margin:0;color:#f3f6ff}
+    .sk-article-content p{font-size:15px;line-height:1.55;margin:0;color:#c4cedf}
+    .sk-article-tag{font-size:12px;font-weight:700;color:#9aff00;text-transform:uppercase}
+    .sk-article-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
+    .sk-article-actions .btn{font-size:13px;white-space:normal}
+    .article .sk-article-cover{margin:22px 0;border-radius:12px}
+    .sk-article-feature{max-width:1200px;margin:0 auto 20px}
   </style>
 </head>
 <body>
@@ -66,6 +80,7 @@
           <li><a class="nav-link" href="/index.html#dashboards">Dashboards</a></li>
           <li><a class="nav-link" href="/index.html#applications">Applications</a></li>
           <li><a class="nav-link" href="/store.html">Store</a></li>
+          <li><a class="nav-link" href="/articles">Articles</a></li>
           <li><a class="nav-link" href="/index.html#about">About</a></li>
           <li><a class="nav-link" href="/index.html#contact">Contact</a></li>
         </ul>

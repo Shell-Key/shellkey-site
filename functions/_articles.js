@@ -9,12 +9,14 @@
 // testimonials or deadlines. Savings are explained (what takes hours today, what replaces it),
 // never promised as percentages.
 import { CATALOG } from "./_catalog.js";
+import { ELI_SERVICE } from "./_services.js";
+const ARTICLE_OFFERS = [ELI_SERVICE, ...CATALOG];
 import { BRAND } from "./_brand.js";
 import { notify } from "./_lib.js";
 
 const MODEL = "claude-sonnet-5-5";
 const WEEKDAY = "Mon";                                     // the day new articles are written
-const CATEGORIES = BRAND.post_categories || ["software", "wallcharts", "apps", "builds"];
+const CATEGORIES = [...(BRAND.post_categories || ["software", "wallcharts", "apps", "builds"]), "services"];
 
 export async function ensureArticlesTable(db) {
   await db.prepare(`CREATE TABLE IF NOT EXISTS articles (
@@ -63,10 +65,10 @@ export async function writeWeeklyArticle(env, { force = false, slug = "" } = {})
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set in Cloudflare yet");
 
   // Which product: the one written about least recently (portals, dashboards, apps, development services)
-  const pool = CATALOG.filter((p) => CATEGORIES.includes(p.cat) && !(BRAND.never || []).includes(p.slug));
+  const pool = ARTICLE_OFFERS.filter((p) => CATEGORIES.includes(p.cat) && !(BRAND.never || []).includes(p.slug));
   const last = {};
   ((await db.prepare("SELECT item, MAX(created_at) d FROM articles GROUP BY item").all()).results || []).forEach((r) => { last[r.item] = r.d; });
-  const product = slug ? CATALOG.find((p) => p.slug === slug) : pool.sort((a, b) => (last[a.slug] || "").localeCompare(last[b.slug] || ""))[0];
+  const product = slug ? ARTICLE_OFFERS.find((p) => p.slug === slug) : (!last.eli ? ELI_SERVICE : pool.sort((a, b) => (last[a.slug] || "").localeCompare(last[b.slug] || ""))[0]);
   if (!product) throw new Error("No product to write about");
   const pastTitles = ((await db.prepare("SELECT title FROM articles ORDER BY id DESC LIMIT 20").all()).results || []).map((r) => r.title);
 
@@ -79,6 +81,7 @@ export async function writeWeeklyArticle(env, { force = false, slug = "" } = {})
     "- Teach something useful first: the problem, why it costs the team time and money, and how to fix it. The product is the shortcut, not the whole article.",
     "- Explain savings concretely (hours spent re-keying spreadsheets, rework from late information, idle crews, missed bid dates), but NEVER invent numbers, percentages, customers, testimonials, results or deadlines.",
     "- Use real job language where it fits (P6, XER, critical path, workpacks, turnaround, NDE, weld map).",
+    "- For ELI and professional services, never publish rates or promise a self-service demo. Request a personalized consultation. Do not overstate capabilities.",
     ...BRAND.avoid.map((x) => "- " + x),
     "- 700 to 1000 words total. 4 to 6 sections. A section may have a short bullet list.",
     "- Title: what someone would type into Google, under 65 characters, no clickbait. Description: one sentence under 155 characters.",
@@ -93,7 +96,19 @@ export async function writeWeeklyArticle(env, { force = false, slug = "" } = {})
     pastTitles.length ? "\nEarlier article titles (pick a different angle):\n" + pastTitles.map((t) => "- " + t).join("\n") : "",
   ].join("\n");
 
-  const a = await askClaude(env, system, user);
+  // Owner-approved introductory ELI article; future articles use the normal writer.
+  const a = product.slug === "eli" && !last.eli ? {
+    title:"From Worklist to Master Schedule with Shell Key ELI",
+    description:"Professional scheduling support and intelligent project controls for industrial projects and turnarounds.",
+    lede:"A reliable master schedule starts with an organized worklist, a clear scope breakdown and realistic execution logic. Shell Key combines professional scheduling services with ELI (Executive Logic Intelligence) to support this process.",
+    sections:[
+      {heading:"Start with the worklist",paragraphs:["Work orders and equipment tags often arrive from several sources. Organize the scope by area, system and discipline, then identify missing information before developing activities and logic. A representative worklist can help demonstrate this approach during an initial consultation."]},
+      {heading:"Build an integrated master schedule",paragraphs:["Shell Key provides Primavera P6 and Microsoft Project scheduling support. Engineering, procurement, construction, outages and commissioning need to be connected through real execution dependencies. ELI supports professional scheduling workflows; the scheduler still reviews logic, constraints and critical paths before client acceptance."]},
+      {heading:"Connect scheduling and reporting",paragraphs:["Project teams need to see progress, milestone changes and upcoming work. Qualifying ongoing scheduling contracts include complimentary access to a project or site reporting portal, with scope agreed during consultation."]},
+      {heading:"Choose the right coverage",paragraphs:["Part-time coverage is available at 10 hours per week, dedicated project coverage at 20 hours per week, and customized full site coverage for multiple projects and turnarounds. Remote and onsite support are available. Contact Shell Key for current rates and availability."]},
+      {heading:"See ELI with your worklist",paragraphs:["Watch the promotional video in our store and request a personalized demonstration. Bring a representative worklist subject to agreed confidentiality arrangements. Please do not upload confidential project files through the public inquiry form."]}
+    ]
+  } : await askClaude(env, system, user);
   if (!a.title || !Array.isArray(a.sections) || !a.sections.length) throw new Error("The article came back incomplete; try again.");
   let s = slugify(a.title) || slugify(product.name);
   if (await db.prepare("SELECT 1 FROM articles WHERE slug=?").bind(s).first()) s += "-" + Date.now().toString(36);
@@ -116,8 +131,25 @@ async function shell(env, request) {
   if (!r.ok) throw new Error("article-template.html is missing; run build_store.py");
   return r.text();
 }
-const fill = (tpl, v) => tpl.replaceAll("{{TITLE}}", esc(v.title)).replaceAll("{{DESC}}", esc(v.desc)).replaceAll("{{PATH}}", v.path).replace("{{BODY}}", v.body);
+const fill = (tpl, v) => {
+  let out = tpl.replaceAll("{{TITLE}}", esc(v.title)).replaceAll("{{DESC}}", esc(v.desc)).replaceAll("{{PATH}}", v.path).replace("{{BODY}}", v.body);
+  if(v.image) out=out.replaceAll("https://shellkey.company/assets/img/social/og-image.jpg",esc(v.image)).replace(/<meta property="og:image:(?:width|height)"[^>]*>/g,"");
+  return out;
+};
 const page = (html, status = 200) => new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
+
+
+ // ARTICLE VISUALS: resolve approved product data, escape content, track links.
+ // Safe to edit labels; preserve article and product slugs.
+ function articleProduct(a){return ARTICLE_OFFERS.find(p=>p.slug===a.item)||(a.item==="project-controls-specialist"?ELI_SERVICE:null);}
+ function articleLinks(a,p){
+   const track=url=>{const u=new URL(url,BRAND.site);u.searchParams.set("utm_source","article");u.searchParams.set("utm_medium","web");u.searchParams.set("utm_campaign","a"+a.id);return u.toString();};
+   const store=track(p?"/store#"+p.slug:"/store"), details=track(p?.url||"/store");
+   const action=p?.slug==="eli"?track("/?interest=eli#contact"):p?.demo?track("/demo.html?item="+encodeURIComponent(p.slug)):details;
+   return {store,details,action,label:p?.slug==="eli"?"Request demonstration":p?.demo?"Try free demo":"View product",image:new URL(p?.img||"assets/img/social/og-image.jpg",BRAND.site+"/").toString()};
+ }
+ function articleCover(a,l,p){return '<a class="sk-article-cover" href="'+esc(l.details)+'" aria-label="'+esc("View "+(p?.name||"Shell Key store"))+'"><img src="'+esc(l.image)+'" alt="'+esc(p?.name||a.title)+'" loading="lazy" /></a>';}
+ function articleActions(l,slug){return '<div class="sk-article-actions">'+(slug?'<a class="btn btn-primary" href="/articles/'+esc(slug)+'">Read article</a>':'')+'<a class="btn btn-ghost" href="'+esc(l.action)+'">'+esc(l.label)+'</a><a class="btn btn-ghost" href="'+esc(l.store)+'">View in store</a></div>';}
 
 export async function renderArticle(env, request, slug) {
   await ensureArticlesTable(env.DB);
@@ -125,8 +157,8 @@ export async function renderArticle(env, request, slug) {
   const tpl = await shell(env, request);
   if (!a) return page(fill(tpl, { title: "Article not found | Shell Key", desc: "", path: "articles", body: '<div class="article"><h1>Article not found</h1><p><a href="/articles">See all articles</a></p></div>' }), 404);
   const b = JSON.parse(a.body);
-  const product = CATALOG.find((p) => p.slug === a.item);
-  const link = product ? `${product.url}?utm_source=article&utm_medium=web&utm_campaign=a${a.id}` : BRAND.store;
+  const product = articleProduct(a);
+  const links = articleLinks(a, product);
   const sections = (b.sections || []).map((s) => `<h2>${esc(s.heading)}</h2>` +
     (s.paragraphs || []).map((p) => `<p>${esc(p)}</p>`).join("") +
     ((s.bullets || []).length ? `<ul>${s.bullets.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "")).join("\n");
@@ -136,21 +168,21 @@ export async function renderArticle(env, request, slug) {
   const body = `<article class="article">
   <p class="meta"><a href="/articles">Articles</a> · ${esc(date)} · ${esc(BRAND.owner)}</p>
   <h1>${esc(a.title)}</h1>
+  ${articleCover(a, links, product)}
   ${b.lede ? `<p class="lede">${esc(b.lede)}</p>` : ""}
   ${sections}
-  ${product ? `<div class="cta"><h2 style="margin-top:0">See it for yourself</h2><p>${esc(product.name)}: ${esc(product.tagline || "")}</p>
-  <p><a class="btn btn-primary" href="${esc(link)}">${product.demo ? "Try the free demo" : "See " + esc(product.name)}</a></p></div>` : ""}
+  <div class="cta"><h2 style="margin-top:0">Explore Shell Key services and tools</h2><p>${esc(product?.name || "Shell Key")}</p>${articleActions(links, null)}</div>
 </article>${schema}`;
-  return page(fill(tpl, { title: `${a.title} | Shell Key`, desc: a.description, path: `articles/${a.slug}`, body }));
+  return page(fill(tpl, { title: `${a.title} | Shell Key`, desc: a.description, path: `articles/${a.slug}`, body, image:links.image }));
 }
 
 export async function renderIndex(env, request) {
   await ensureArticlesTable(env.DB);
-  const rows = (await env.DB.prepare("SELECT slug, title, description, created_at FROM articles WHERE status='published' ORDER BY id DESC LIMIT 200").all()).results || [];
-  const tpl = await shell(env, request);
-  const body = `<div class="article"><h1>Articles</h1><p class="lede">Practical guides for project controls, turnarounds, inspection and contractors, from 32 years on the job.</p></div>
-<ul class="article-list">${rows.map((r) => `<li><a href="/articles/${esc(r.slug)}"><b>${esc(r.title)}</b><span class="meta">${esc(r.description)}</span></a></li>`).join("") || '<li class="meta">The first article is coming soon.</li>'}</ul>`;
-  return page(fill(tpl, { title: "Articles | Shell Key", desc: "Practical guides for project controls, turnarounds, inspection and contractors.", path: "articles", body }));
+  const rows=(await env.DB.prepare("SELECT id, slug, item, item_label, title, description, created_at FROM articles WHERE status='published' ORDER BY CASE WHEN item='eli' THEN 0 ELSE 1 END,id DESC LIMIT 200").all()).results||[];
+  const tpl=await shell(env,request);
+  const cards=rows.map(a=>{const p=articleProduct(a),l=articleLinks(a,p);return '<article class="sk-article-card">'+articleCover(a,l,p)+'<div class="sk-article-content"><span class="sk-article-tag">'+esc(p?.name||a.item_label||"Project controls")+'</span><h2><a style="color:inherit" href="/articles/'+esc(a.slug)+'">'+esc(a.title)+'</a></h2><p>'+esc(a.description)+'</p>'+articleActions(l,a.slug)+'</div></article>';}).join("");
+  const body='<div class="section-head sk-article-feature"><h1>Articles &amp; Insights</h1><p>Practical guides for industrial projects, turnarounds and project controls. Explore the tools and professional services behind each article.</p><div class="hero-cta"><a class="btn btn-primary" href="/store#eli">Explore Shell Key ELI</a><a class="btn btn-ghost" href="/store">Visit the store</a></div></div><div class="sk-article-grid">'+(cards||'<p class="muted">The first article is coming soon.</p>')+'</div>';
+  return page(fill(tpl,{title:"Articles | Shell Key",desc:"Practical guides for project controls, turnarounds, inspection and contractors.",path:"articles",body}));
 }
 
 export async function listArticles(db) {

@@ -950,6 +950,7 @@ NAV = """  <header class="site-header">
           <li><a class="nav-link" href="{root}index.html#dashboards">Dashboards</a></li>
           <li><a class="nav-link" href="{root}index.html#applications">Applications</a></li>
           <li><a class="nav-link{store_on}" href="{root}store.html">Store</a></li>
+          <li><a class="nav-link" href="/articles">Articles</a></li>
           <li><a class="nav-link" href="{root}index.html#about">About</a></li>
           <li><a class="nav-link" href="{root}index.html#contact">Contact</a></li>
         </ul>
@@ -1231,6 +1232,8 @@ def build_store():
     </section>
 """)
 
+    # Preserve the approved ELI section on regeneration.
+    parts.append("<!-- ========== SHELL KEY ELI - START ========== -->\n<!-- PURPOSE: Feature ELI above existing store products.\n     PSEUDOCODE:\n     1. Display ELI promotional video.\n     2. Present scheduling coverage options.\n     3. Direct inquiries to existing contact form.\n     SAFE TO CHANGE: Descriptions and coverage wording.\n     DO NOT CHANGE: Existing store products below. -->\n\n<section id=\"eli\" class=\"section\">\n  <div class=\"container\">\n    <div class=\"section-head\">\n      <p class=\"eyebrow\">Featured Professional Service</p>\n      <h2>Shell Key ELI</h2>\n      <p>Executive Logic Intelligence</p>\n    </div>\n\n    <div class=\"card\">\n      <div class=\"card-body\">\n\n        <h2>From Worklist to Integrated Project Execution</h2>\n\n        <p>Professional master scheduling powered by\n        intelligent project controls technology for\n        industrial projects and turnarounds.</p>\n\n        <div style=\"aspect-ratio:16/9;max-width:900px;margin:24px auto;\">\n          <iframe\n            src=\"https://www.youtube-nocookie.com/embed/cCk5EeqbM3Y\"\n            title=\"Shell Key ELI\"\n            style=\"width:100%;height:100%;border:0;border-radius:12px;\"\n            loading=\"lazy\"\n            allowfullscreen>\n          </iframe>\n        </div>\n\n        <div class=\"grid\">\n\n          <article class=\"card\">\n            <div class=\"card-body\">\n              <h3>Part-Time Project Coverage</h3>\n              <h2>10 Hours / Week</h2>\n              <ul class=\"bullets\">\n                <li>Professional master scheduling</li>\n                <li>Schedule updates and analysis</li>\n                <li>DCMA schedule health assessments</li>\n                <li>Project reporting portal access</li>\n              </ul>\n            </div>\n          </article>\n\n          <article class=\"card\">\n            <div class=\"card-body\">\n              <h3>Dedicated Project Coverage</h3>\n              <h2>20 Hours / Week</h2>\n              <ul class=\"bullets\">\n                <li>Integrated master scheduling</li>\n                <li>Contractor schedule coordination</li>\n                <li>Progress tracking and forecasting</li>\n                <li>Executive reporting portal access</li>\n              </ul>\n            </div>\n          </article>\n\n          <article class=\"card\">\n            <div class=\"card-body\">\n              <h3>Full Site Coverage</h3>\n              <h2>Customized Support</h2>\n              <ul class=\"bullets\">\n                <li>Site-wide master scheduling</li>\n                <li>Capital projects and turnarounds</li>\n                <li>Remote and onsite support</li>\n                <li>Site-wide reporting portal access</li>\n              </ul>\n            </div>\n          </article>\n\n        </div>\n\n        <div class=\"notice\" style=\"margin-top:24px;\">\n          <strong>Complimentary ELI portal access\n          included with qualifying ongoing master\n          scheduling contracts.</strong>\n        </div>\n\n        <h3 style=\"margin-top:24px;\">\n          Request a Personalized Demonstration\n        </h3>\n\n        <p>Schedule an initial consultation with Shell Key.\n        Provide a representative project worklist during\n        our meeting, subject to agreed confidentiality\n        requirements, and see how ELI can support your\n        specific project requirements.</p>\n\n        <p>Contact Shell Key for current rates\n        and availability.</p>\n\n        <div class=\"hero-cta\">\n          <a class=\"btn btn-primary\"\n             href=\"index.html?interest=eli#contact\">\n            Request Service &amp; Demonstration\n          </a>\n\n          <a class=\"btn btn-ghost\"\n             href=\"https://youtu.be/cCk5EeqbM3Y\"\n             target=\"_blank\"\n             rel=\"noopener noreferrer\">\n            Watch ELI in Action\n          </a>\n        </div>\n\n      </div>\n    </div>\n  </div>\n</section>\n\n<!-- ========== SHELL KEY ELI - END ========== -->\n")
     for i, (cid, cname, cdesc) in enumerate(CATEGORIES):
         items = [p for p in PRODUCTS if p["cat"] == cid]
         if not items:
@@ -1245,7 +1248,7 @@ def build_store():
         <div class="grid">
 """)
         for p in items:
-            parts.append(card(p))
+            parts.append(card(p).replace('data-slug="' + p["slug"] + '"', 'data-slug="' + p["slug"] + '" id="' + p["slug"] + '"', 1))
         parts.append("        </div>\n      </div>\n    </section>\n")
 
     parts.append("""  </main>
@@ -1373,7 +1376,7 @@ def build_product(p):
 
 
 def build_request():
-    options = []
+    options = ["<optgroup label=\"Professional Scheduling Services\">\n                    <option value=\"eli\">Shell Key ELI — Personalized Demonstration</option>\n                    <option value=\"master-scheduling-10\">Master Scheduling — 10 Hours/Week</option>\n                    <option value=\"master-scheduling-20\">Master Scheduling — 20 Hours/Week</option>\n                    <option value=\"master-scheduling-site\">Master Scheduling — Full Site Coverage</option>\n                    <option value=\"onsite-project-controls\">Onsite Project Controls Support</option>\n                    <option value=\"schedule-health-assessment\">Free Initial Schedule Health Assessment</option>\n                    <option value=\"project-reporting-portals\">Project Reporting Portals</option>\n</optgroup>"]
     for cid, cname, _ in CATEGORIES:
         items = [p for p in PRODUCTS if p["cat"] == cid]
         if not items:
@@ -1707,7 +1710,7 @@ def build_article_template():
     """Page shell for the weekly articles. functions/articles/*.js fill the
     {{PLACEHOLDERS}} (title, description, path, body) so articles match the site."""
     h = head("{{TITLE}}", "{{DESC}}", root="/", path="{{PATH}}")
-    h = h.replace("</head>", ARTICLE_CSS + "</head>", 1)
+    h = h.replace("</head>", ARTICLE_CSS + "<style>\n    /* ELI ARTICLE GALLERY — responsive product-linked cards. */\n    .sk-article-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px;max-width:1200px;margin:24px auto}\n    .sk-article-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.15);border-radius:16px;background:rgba(255,255,255,.035)}\n    .sk-article-cover{display:block;background:#0b1426;aspect-ratio:16/9;overflow:hidden}\n    .sk-article-cover img{width:100%;height:100%;object-fit:contain;display:block}\n    .sk-article-content{padding:18px;display:flex;flex:1;flex-direction:column;gap:10px}\n    .sk-article-content h2{font-size:20px;line-height:1.35;margin:0;color:#f3f6ff}\n    .sk-article-content p{font-size:15px;line-height:1.55;margin:0;color:#c4cedf}\n    .sk-article-tag{font-size:12px;font-weight:700;color:#9aff00;text-transform:uppercase}\n    .sk-article-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}\n    .sk-article-actions .btn{font-size:13px;white-space:normal}\n    .article .sk-article-cover{margin:22px 0;border-radius:12px}\n    .sk-article-feature{max-width:1200px;margin:0 auto 20px}\n</style>" + "</head>", 1)
     return (h + NAV.format(root="/", store_on="") +
             "  <main>\n    <section class=\"section\">\n      <div class=\"container\">\n{{BODY}}\n      </div>\n    </section>\n  </main>\n" +
             FOOTER.format(root="/") + SCRIPT.format(root="/", build=BUILD) + "</body>\n</html>\n")
