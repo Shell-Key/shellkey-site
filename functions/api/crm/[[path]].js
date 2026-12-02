@@ -127,7 +127,7 @@ export async function onRequest({ request, env, params }) {
     catch (e) { tables = false; }
     const li = await linkedinStatus(env);
     return json({ ok: true, setup: Object.assign(setupStatus(env), { tables, linkedin: li.connected, linkedin_app: li.app,
-      linkedin_days_left: li.days_left, linkedin_name: li.name, email: !!env.RESEND_API_KEY }), today: today(), posts,
+      linkedin_days_left: li.days_left, linkedin_name: li.name, email: !!env.CF_EMAIL_API_TOKEN }), today: today(), posts,
       last: await lastEvents(env) });
   }
 
