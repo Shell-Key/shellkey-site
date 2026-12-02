@@ -59,42 +59,93 @@ export async function lastEvents(env) {
   return out;
 }
 
-// ---------------------------------------------------------------- email alerts
-// Sends Kirby an email (posts ready, new lead, sale, new article).
-//   RESEND_API_KEY  (resend.com, free 3,000/month) works from the server. Preferred.
-//   WEB3FORMS_KEY   old way. Web3Forms' free plan refuses emails sent from a server,
-//                   which is why the morning emails stopped arriving.
-//   NOTIFY_TO       where alerts go (default below), NOTIFY_FROM the sender.
-const NOTIFY_TO = "Kirby.Billiot@shellkey.company";
+// ============================================================
+// SHELL KEY - CLOUDFLARE EMAIL NOTIFICATIONS
+// ============================================================
+// PURPOSE:
+// Send internal CRM alerts using Cloudflare Email Sending.
+//
+// PSEUDOCODE:
+// 1. Read the encrypted Cloudflare API token.
+// 2. Send notification to the verified support mailbox.
+// 3. Check delivery or queued status.
+// 4. Record success or failure in the system log.
+// 5. Never interrupt CRM operations if email fails.
+//
+// SAFE TO CHANGE:
+// Sender and verified recipient addresses.
+//
+// DO NOT CHANGE:
+// API endpoint, authentication or system logging.
+// ============================================================
+
+const NOTIFY_TO = "support@shellkey.company";
+const NOTIFY_FROM = "alerts@notifications.shellkey.company";
+const CF_ACCOUNT_ID = "d7e1a30be10497b940d165dc4c17c3ed";
+
 export async function notify(env, subject, lines) {
+
   const message = lines.join("\n");
-  let ok = false, detail = "";
+  let ok = false;
+  let detail = "";
+
   try {
-    if (env.RESEND_API_KEY) {
-      const r = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({
-          from: env.NOTIFY_FROM || "Shell Key <alerts@shellkey.company>",
-          to: String(env.NOTIFY_TO || NOTIFY_TO).split(",").map((x) => x.trim()).filter(Boolean),
-          subject, text: message,
-        }),
-      });
-      const d = await r.json().catch(() => ({}));
-      ok = r.ok; detail = ok ? "Sent: " + subject : "Resend refused it: " + (d.message || r.status);
-    } else if (env.WEB3FORMS_KEY) {
-      const r = await fetch("https://api.web3forms.com/submit", {
-        method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ access_key: env.WEB3FORMS_KEY, subject, from_name: "shellkey.company", message }),
-      });
-      const d = await r.json().catch(() => ({}));
-      ok = r.ok && d.success !== false;
-      detail = ok ? "Sent: " + subject : "Web3Forms refused it (" + r.status + "): " + (d.message || "free plan does not allow server emails");
+
+    if (!env.CF_EMAIL_API_TOKEN) {
+
+      detail = "Cloudflare email token is not configured.";
+
     } else {
-      detail = "No email service set up (add RESEND_API_KEY in Cloudflare)";
+
+      const endpoint =
+        "https://api.cloudflare.com/client/v4/accounts/" +
+        CF_ACCOUNT_ID + "/email/sending/send";
+
+      const r = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + env.CF_EMAIL_API_TOKEN,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          from: NOTIFY_FROM,
+          to: NOTIFY_TO,
+          subject: subject,
+          text: message
+        })
+      });
+
+      const d = await r.json().catch(() => ({}));
+
+      const delivered = d.result?.delivered || [];
+      const queued = d.result?.queued || [];
+
+      ok = r.ok && d.success === true &&
+        (delivered.length > 0 || queued.length > 0);
+
+      if (ok) {
+        detail = (delivered.length > 0
+          ? "Delivered: "
+          : "Queued: ") + subject;
+      } else {
+        detail = "Cloudflare email failed (" +
+          r.status + "): " +
+          (d.errors?.[0]?.message || "Not accepted");
+      }
+
     }
-  } catch (e) { detail = "Email error: " + (e.message || e); }   // never fail the request over a notification
+
+  } catch (e) {
+
+    detail = "Email error: " + (e.message || e);
+
+  }
+
   await logEvent(env, "email", ok, detail);
+
   return { ok, detail };
 }
+
+// ============================================================
+// END SHELL KEY EMAIL NOTIFICATIONS
+// ============================================================
