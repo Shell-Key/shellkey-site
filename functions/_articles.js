@@ -14,22 +14,60 @@ const ARTICLE_OFFERS = [ELI_SERVICE, ...CATALOG];
 import { BRAND } from "./_brand.js";
 import { notify, logEvent } from "./_lib.js";
 // INDEXNOW: notify on published article changes only.
-// Pseudocode: check live hostname, submit changed public URLs, log response.
+// Pseudocode: save pending slug, submit once, defer transient failures,
+// retry at most one due submission per daily marketing run.
 // Safe change: rotate public verification key and matching root text file together.
-export async function notifyIndexNow(env, request, slug) {
-  if (!request || new URL(request.url).hostname !== "shellkey.company") return { skipped: true };
-  if (!/^[a-z0-9-]+$/.test(slug)) return { skipped: true };
-  const key = "69fd053f927d4c7ebc2c039847ab587d";
+// Never retry authentication/validation errors automatically.
+const INDEXNOW_KEY = "69fd053f927d4c7ebc2c039847ab587d";
+const liveRequest = request => request && new URL(request.url).hostname === "shellkey.company";
+async function ensureIndexNowQueue(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS indexnow_queue (slug TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, next_at TEXT NOT NULL DEFAULT (datetime('now')), state TEXT NOT NULL DEFAULT 'pending')").run();
+}
+async function sendIndexNow(env, slug, attempts) {
+  let status = 0, retryAfter = 0;
   try {
     const r = await fetch("https://api.indexnow.org/indexnow", {
       method:"POST", headers:{"content-type":"application/json; charset=utf-8"},
-      body:JSON.stringify({host:"shellkey.company",key,keyLocation:"https://shellkey.company/"+key+".txt",urlList:["https://shellkey.company/articles/"+slug,"https://shellkey.company/articles"]}),
+      body:JSON.stringify({host:"shellkey.company",key:INDEXNOW_KEY,keyLocation:"https://shellkey.company/"+INDEXNOW_KEY+".txt",urlList:["https://shellkey.company/articles/"+slug,"https://shellkey.company/articles"]}),
       signal:AbortSignal.timeout(8000)
     });
-    const ok = r.status===200 || r.status===202;
-    await logEvent(env,"indexnow",ok,"HTTP "+r.status+" — "+slug);
-    return {ok,status:r.status};
-  } catch(e) { await logEvent(env,"indexnow",false,"Submission failed — "+slug); return {ok:false}; }
+    status = r.status;
+    const header = r.headers.get("Retry-After");
+    if(header) retryAfter = /^\d+$/.test(header) ? Number(header)*1000 : Math.max(0,Date.parse(header)-Date.now()) || 0;
+  } catch(e) { /* Network errors remain eligible for a later retry. */ }
+  const ok = status===200 || status===202;
+  const transient = status===0 || status===429 || status>=500;
+  const count=attempts+1;
+  const state=ok?"accepted":transient&&count<5?"pending":"failed";
+  const delay=Math.max(retryAfter,86400000*Math.pow(2,Math.min(attempts,3)));
+  const next=new Date(Date.now()+Math.min(delay, 30*86400000)).toISOString().slice(0,19).replace("T"," ");
+  await env.DB.prepare("UPDATE indexnow_queue SET attempts=?,next_at=?,state=? WHERE slug=?").bind(count,next,state,slug).run();
+  await logEvent(env,"indexnow",ok,(status?"HTTP "+status:"Network failure")+" — "+slug+" ("+state+", attempt "+count+")");
+  return {ok,status,state};
+}
+export async function notifyIndexNow(env, request, slug) {
+  if (!liveRequest(request) || !/^[a-z0-9-]+$/.test(slug)) return {skipped:true};
+  try {
+    await ensureIndexNowQueue(env.DB);
+    await env.DB.prepare("INSERT INTO indexnow_queue (slug) VALUES (?) ON CONFLICT(slug) DO UPDATE SET attempts=0,next_at=datetime('now'),state='pending'").bind(slug).run();
+    // Respect a recent domain-wide rate limit; leave the new URL queued.
+    const recent=await env.DB.prepare("SELECT 1 AS hit FROM system_log WHERE kind='indexnow' AND detail LIKE 'HTTP 429%' AND at > datetime('now','-1 day') LIMIT 1").first();
+    if(recent) return {queued:true};
+    return await sendIndexNow(env,slug,0);
+  } catch(e) { await logEvent(env,"indexnow",false,"Queue failure — "+slug);return {ok:false}; }
+}
+export async function retryIndexNow(env, request) {
+  if(!liveRequest(request)) return {skipped:true};
+  try {
+    await ensureIndexNowQueue(env.DB);
+    // Recover the existing failed ELI submission (and any earlier legacy 429s).
+    await env.DB.prepare("INSERT OR IGNORE INTO indexnow_queue (slug,attempts,next_at) SELECT a.slug,1,datetime(MAX(l.at),'+1 day') FROM articles a JOIN system_log l ON l.kind='indexnow' AND l.detail='HTTP 429 — '||a.slug GROUP BY a.slug").run();
+    const recent=await env.DB.prepare("SELECT 1 AS hit FROM system_log WHERE kind='indexnow' AND detail LIKE 'HTTP 429%' AND at > datetime('now','-1 day') LIMIT 1").first();
+    if(recent) return {skipped:true};
+    const due=await env.DB.prepare("SELECT slug,attempts FROM indexnow_queue WHERE state='pending' AND next_at<=datetime('now') ORDER BY next_at LIMIT 1").first();
+    if(!due) return {skipped:true};
+    return await sendIndexNow(env,due.slug,due.attempts);
+  } catch(e) {await logEvent(env,"indexnow",false,"Retry queue error");return {ok:false};}
 }
 
 const MODEL = "claude-sonnet-5-5";
