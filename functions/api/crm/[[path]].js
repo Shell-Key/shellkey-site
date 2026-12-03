@@ -18,7 +18,7 @@
 //   POST  /api/crm/linkedin/start        returns the LinkedIn sign-in link
 //   POST  /api/crm/linkedin/disconnect
 import { json, bad, readJson, clean, authed, lastEvents, logEvent } from "../../_lib.js";
-import { setupStatus, today, writeDailyPosts, publishPost, results, PLATFORMS } from "../../_agent.js";
+import { setupStatus, today, writeDailyPosts, publishPost, results, PLATFORMS, ensureArticleShares, publishArticleFacebook } from "../../_agent.js";
 import { writeWeeklyArticle, listArticles, ensureArticlesTable, notifyIndexNow } from "../../_articles.js";
 import { linkedinStatus, startUrl as linkedinStartUrl, setSetting } from "../../_linkedin.js";
 
@@ -212,13 +212,27 @@ export async function onRequest({ request, env, params }) {
 
   // ---------------------------------------------------------------- weekly articles
   if (route === "articles" && request.method === "GET") {
-    try { return json({ ok: true, articles: await listArticles(db) }); }
+    try {
+      const articles=await listArticles(db);
+      let shares=[];
+      try {await ensureArticleShares(db);shares=(await db.prepare("SELECT article_id,status FROM article_shares WHERE platform='facebook'").all()).results||[];} catch(e) {}
+      const statusById=Object.fromEntries(shares.map(s=>[s.article_id,s.status]));
+      return json({ok:true,articles:articles.map(a=>({...a,facebook_status:statusById[a.id]||""}))});
+    }
     catch (e) { return bad(String(e.message || e), 500); }
   }
   if (route === "article" && !id && request.method === "POST") {      // "Write an article now"
     const b = (await readJson(request)) || {};
     try { return json(await writeWeeklyArticle(env, { force: true, slug: clean(b.slug, 80), request })); }
     catch (e) { return bad(String(e.message || e), 500); }
+  }
+  if (route === "article" && id && parts[2] === "facebook" && request.method === "POST") {
+    const body=await readJson(request);
+    if(body?.approved!==true) return bad("Explicit approval required.");
+    const caption=clean(body.caption,2000);
+    if(!caption) return bad("Caption required.");
+    try {return json(await publishArticleFacebook(env,request,id,caption));}
+    catch(e){return bad(String(e.message||e),400);}
   }
   if (route === "article" && id && request.method === "PATCH") {      // Hide / Show
     const b = (await readJson(request)) || {};

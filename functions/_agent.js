@@ -456,6 +456,39 @@ async function addReels(env, day) {
   return created;
 }
 
+// ARTICLE FACEBOOK DISTRIBUTION: explicit approval only.
+// Pseudocode: reserve one article/channel record, publish tracked link, save result.
+// Safe change: caption wording. Never auto-retry an ambiguous remote result.
+export async function ensureArticleShares(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS article_shares (article_id INTEGER NOT NULL, platform TEXT NOT NULL, status TEXT NOT NULL, remote_id TEXT, error TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY(article_id,platform))").run();
+}
+export async function publishArticleFacebook(env, request, id, caption) {
+  if(new URL(request.url).hostname !== "shellkey.company") throw new Error("Publish from the live CRM only.");
+  if(!setupStatus(env).facebook) throw new Error("Facebook connection is not configured.");
+  const db=env.DB;
+  const article=await db.prepare("SELECT id,slug,title,description FROM articles WHERE id=? AND status='published'").bind(id).first();
+  if(!article) throw new Error("Published article not found.");
+  if(!/^[a-z0-9-]+$/.test(article.slug)) throw new Error("Invalid article URL.");
+  await ensureArticleShares(db);
+  const claim=await db.prepare("INSERT OR IGNORE INTO article_shares(article_id,platform,status) VALUES (?,'facebook','sending')").bind(id).run();
+  if(!claim.meta.changes) {
+    const prior=await db.prepare("SELECT status,remote_id FROM article_shares WHERE article_id=? AND platform='facebook'").bind(id).first();
+    if(prior?.status==="posted") return {ok:true,already:true,remote_id:prior.remote_id};
+    throw new Error("A previous attempt exists. Check your Facebook page before retrying to avoid duplicate posts.");
+  }
+  const link="https://shellkey.company/articles/"+article.slug+"?utm_source=facebook&utm_medium=article_share&utm_campaign=article_"+id+"_facebook";
+  try {
+    const response=await graph(env,`/${env.FB_PAGE_ID}/feed`,{message:caption,link,access_token:env.FB_PAGE_TOKEN});
+    if(!response.id) throw new Error("Facebook did not return a post ID.");
+    await db.prepare("UPDATE article_shares SET status='posted',remote_id=?,updated_at=datetime('now') WHERE article_id=? AND platform='facebook'").bind(response.id,id).run();
+    return {ok:true,remote_id:response.id};
+  } catch(e) {
+    // An uncertain response is held for review, not automatically reposted.
+    await db.prepare("UPDATE article_shares SET status='review',error=?,updated_at=datetime('now') WHERE article_id=? AND platform='facebook'").bind(String(e.message||e).slice(0,300),id).run();
+    throw new Error("Facebook posting not confirmed. Check your page before retrying: "+String(e.message||e).slice(0,200));
+  }
+}
+
 export async function publishPost(env, id) {
   const db = env.DB;
   const p = await db.prepare("SELECT * FROM posts WHERE id=?").bind(id).first();
