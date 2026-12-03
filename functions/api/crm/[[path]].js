@@ -19,7 +19,7 @@
 //   POST  /api/crm/linkedin/disconnect
 import { json, bad, readJson, clean, authed, lastEvents, logEvent } from "../../_lib.js";
 import { setupStatus, today, writeDailyPosts, publishPost, results, PLATFORMS } from "../../_agent.js";
-import { writeWeeklyArticle, listArticles, ensureArticlesTable } from "../../_articles.js";
+import { writeWeeklyArticle, listArticles, ensureArticlesTable, notifyIndexNow } from "../../_articles.js";
 import { linkedinStatus, startUrl as linkedinStartUrl, setSetting } from "../../_linkedin.js";
 
 const POST_STATUSES = ["draft", "approved", "posted", "rejected"];
@@ -217,14 +217,16 @@ export async function onRequest({ request, env, params }) {
   }
   if (route === "article" && !id && request.method === "POST") {      // "Write an article now"
     const b = (await readJson(request)) || {};
-    try { return json(await writeWeeklyArticle(env, { force: true, slug: clean(b.slug, 80) })); }
+    try { return json(await writeWeeklyArticle(env, { force: true, slug: clean(b.slug, 80), request })); }
     catch (e) { return bad(String(e.message || e), 500); }
   }
   if (route === "article" && id && request.method === "PATCH") {      // Hide / Show
     const b = (await readJson(request)) || {};
     if (!["published", "hidden"].includes(b.status)) return bad("Bad status");
     await ensureArticlesTable(db);
+    const oldArticle = await db.prepare("SELECT slug,status FROM articles WHERE id=?").bind(id).first();
     await db.prepare("UPDATE articles SET status=? WHERE id=?").bind(b.status, id).run();
+    if (oldArticle && oldArticle.status !== b.status) await notifyIndexNow(env, request, oldArticle.slug);
     return json({ ok: true });
   }
 

@@ -12,7 +12,25 @@ import { CATALOG } from "./_catalog.js";
 import { ELI_SERVICE } from "./_services.js";
 const ARTICLE_OFFERS = [ELI_SERVICE, ...CATALOG];
 import { BRAND } from "./_brand.js";
-import { notify } from "./_lib.js";
+import { notify, logEvent } from "./_lib.js";
+// INDEXNOW: notify on published article changes only.
+// Pseudocode: check live hostname, submit changed public URLs, log response.
+// Safe change: rotate public verification key and matching root text file together.
+export async function notifyIndexNow(env, request, slug) {
+  if (!request || new URL(request.url).hostname !== "shellkey.company") return { skipped: true };
+  if (!/^[a-z0-9-]+$/.test(slug)) return { skipped: true };
+  const key = "69fd053f927d4c7ebc2c039847ab587d";
+  try {
+    const r = await fetch("https://api.indexnow.org/indexnow", {
+      method:"POST", headers:{"content-type":"application/json; charset=utf-8"},
+      body:JSON.stringify({host:"shellkey.company",key,keyLocation:"https://shellkey.company/"+key+".txt",urlList:["https://shellkey.company/articles/"+slug,"https://shellkey.company/articles"]}),
+      signal:AbortSignal.timeout(8000)
+    });
+    const ok = r.status===200 || r.status===202;
+    await logEvent(env,"indexnow",ok,"HTTP "+r.status+" — "+slug);
+    return {ok,status:r.status};
+  } catch(e) { await logEvent(env,"indexnow",false,"Submission failed — "+slug); return {ok:false}; }
+}
 
 const MODEL = "claude-sonnet-5-5";
 const WEEKDAY = "Mon";                                     // the day new articles are written
@@ -53,7 +71,7 @@ function todayParts() {
   return { day: `${p.year}-${p.month}-${p.day}`, weekday: p.weekday };
 }
 
-export async function writeWeeklyArticle(env, { force = false, slug = "" } = {}) {
+export async function writeWeeklyArticle(env, { force = false, slug = "", request = null } = {}) {
   const db = env.DB;
   await ensureArticlesTable(db);
   const { weekday } = todayParts();
@@ -117,6 +135,7 @@ export async function writeWeeklyArticle(env, { force = false, slug = "" } = {})
     .bind(s, product.slug, product.name, String(a.title).slice(0, 120), String(a.description || a.lede || "").slice(0, 200), body).run();
 
   const url = `${BRAND.site}/articles/${s}`;
+  await notifyIndexNow(env, request, s);
   await notify(env, `New article published: ${a.title}`, [
     `This week's article is live on your website (about ${product.name}):`, url, "",
     "Read it. If you want it taken down, press Hide on the Marketing tab in the CRM.",

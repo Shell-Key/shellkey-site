@@ -19,7 +19,7 @@ export async function onRequestPost({ request, env }) {
     const posts = await writeDailyPosts(env, { force: !!b.force, slug: String(b.slug || "") });
     // Mondays: the weekly article (never lets an article problem stop the daily posts)
     let article;
-    try { article = await writeWeeklyArticle(env); } catch (e) { article = { ok: false, error: String(e.message || e) }; }
+    try { article = await writeWeeklyArticle(env, { request }); } catch (e) { article = { ok: false, error: String(e.message || e) }; }
     const who = agentKeyOk(request, env) ? "Timer" : "CRM button";
     await logEvent(env, "morning_run", true, posts.skipped ? `${who}: today's posts were already written`
       : `${who}: wrote ${(posts.created || []).length} posts about ${posts.product}`);
