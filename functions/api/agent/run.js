@@ -18,7 +18,7 @@ export async function onRequestPost({ request, env }) {
   try {
     const indexing = await retryIndexNow(env, request);
     const posts = await writeDailyPosts(env, { force: !!b.force, slug: String(b.slug || "") });
-    // Mondays: the weekly article (never lets an article problem stop the daily posts)
+    // Weekdays: the daily article draft (never lets an article problem stop the daily posts)
     let article;
     try { article = await writeWeeklyArticle(env, { request }); } catch (e) { article = { ok: false, error: String(e.message || e) }; }
     const who = agentKeyOk(request, env) ? "Timer" : "CRM button";

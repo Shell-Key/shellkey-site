@@ -810,12 +810,16 @@ function loadArticles(){
     if(!list.length){$("artWrap").innerHTML='<div class="empty">No articles yet. Press <b>Write an article now</b> to make one.</div>';loadArticleDistributionResults();return;}
     var visible=list.filter(function(a){return a.status==="published";});
     $("artWrap").innerHTML='<div class="pgrid">'+list.map(function(a){
-      var on=a.status==="published";
-      return '<div class="pcard'+(on?'':' st-rejected')+'" data-article-card="'+a.id+'">'
-        +'<div class="top"><span class="pill p-'+(on?'posted':'rejected')+'">'+(on?'live':'hidden')+'</span><span class="meta">'+esc(fmtDate(a.created_at))+' · '+esc(a.item_label||'')+'</span></div>'
-        +'<b>'+esc(a.title)+'</b><div class="row" style="margin:0">'
-        +'<a class="btn sm ghost" href="/articles/'+encodeURIComponent(a.slug)+'" target="_blank" rel="noopener" style="text-decoration:none">View</a>'
-        +'<button class="btn sm ghost" data-art="'+a.id+'" data-st="'+(on?'hidden':'published')+'">'+(on?'Hide':'Show')+'</button></div>'
+      var on=a.status==="published", draft=a.status==="draft";
+      /* DRAFT ARTICLES: daily articles arrive as drafts; read them here and press Publish. */
+      var draftText="";
+      if(draft&&a.body){try{var bd=JSON.parse(a.body);draftText='<details style="margin:6px 0"><summary style="cursor:pointer;font-weight:700">Read draft</summary><div style="max-height:360px;overflow:auto;padding:8px 2px;line-height:1.55">'
+        +(bd.lede?'<p>'+esc(bd.lede)+'</p>':'')+(bd.sections||[]).map(function(x){return '<h4 style="margin:12px 0 4px">'+esc(x.heading)+'</h4>'+(x.paragraphs||[]).map(function(p){return '<p style="margin:0 0 8px">'+esc(p)+'</p>';}).join('')+((x.bullets||[]).length?'<ul>'+x.bullets.map(function(b){return '<li>'+esc(b)+'</li>';}).join('')+'</ul>':'');}).join('')+'</div></details>';}catch(e){}}
+      return '<div class="pcard'+(on||draft?'':' st-rejected')+'" data-article-card="'+a.id+'">'
+        +'<div class="top"><span class="pill p-'+(on?'posted':draft?'draft':'rejected')+'">'+(on?'live':draft?'draft':'hidden')+'</span><span class="meta">'+esc(fmtDate(a.created_at))+' · '+esc(a.item_label||'')+'</span></div>'
+        +'<b>'+esc(a.title)+'</b>'+draftText+'<div class="row" style="margin:0">'
+        +(on?'<a class="btn sm ghost" href="/articles/'+encodeURIComponent(a.slug)+'" target="_blank" rel="noopener" style="text-decoration:none">View</a>':'')
+        +'<button class="btn sm'+(draft?'':' ghost')+'" data-art="'+a.id+'" data-st="'+(on?'hidden':'published')+'">'+(on?'Hide':draft?'Publish':'Show')+'</button></div>'
         +(on?'<div class="article-share"><label class="legend" for="art-channel-'+a.id+'">Where to share this article</label>'
           +'<select id="art-channel-'+a.id+'" class="article-channel" data-share-id="'+a.id+'" style="width:100%">'+articleShareOptions()+'</select>'
           +'<div class="row"><button class="btn sm" data-art-action="share" data-id="'+a.id+'"'+(isArticlePreview()?' disabled title="Preview articles cannot be shared publicly"':'')+'>Copy caption &amp; open</button>'

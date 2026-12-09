@@ -269,6 +269,7 @@ function systemPrompt() {
   const b = BRAND;
   return [
     `You write social media posts for ${b.company}, ${b.place}. You write as the company, in the owner's voice.`,
+    "", "MAIN FOCUS", b.main_focus || "",
     "", "WHO WE ARE", ...b.who_we_are.map((x) => "- " + x),
     "", "AUDIENCES", ...b.audiences.map((x) => "- " + x),
     "", "VOICE RULES", ...b.voice.map((x) => "- " + x),
@@ -277,7 +278,7 @@ function systemPrompt() {
     "", `Contact: ${b.phone} · ${b.email} · ${b.site}`,
     "", "Maximum 32 words on Facebook and Instagram; maximum 36 on LinkedIn. Keep the hook, outcome and call to action brief.",
     "Every post must be newly phrased. Never reuse previous hooks, sentences or generic templates.",
-    "Focus on attracting new customers as well as showcasing software: P6 schedule help, project controls specialists and branded reporting portals included with qualifying ongoing assignments.",
+    "Focus on attracting new customers for turnarounds, shutdowns and new construction projects: P6 schedule help, project controls specialists, progress and reporting portals (included with qualifying ongoing assignments) and inspection/NDE tracking. Tie every post to one of those jobs.",
     "Use one relevant image supplied by the product/service record; do not claim that a demo video exists unless one is available.",
     "For ELI and scheduling services, never publish rates or offer self-service demos. Invite a personalized worklist demonstration and contact for current rates.",
     "Where the link belongs, write exactly {LINK} on its own line. The system replaces it with a tracked link. Do not write any other URL except shellkey.company in the Instagram post.",

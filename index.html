@@ -112,7 +112,8 @@
       <a class="brand" href="#home" aria-label="Shell Key Home">
         <img
           class="brand-logo"
-          src="assets/img/logo/ShellKeyWhiteTrace.png"
+          style="height:44px"
+          src="assets/img/logo/shellkey-header.png"
           alt="Shell Key"
           loading="eager"
         />
@@ -125,6 +126,7 @@
 
         <ul class="nav-links" id="navLinks">
           <li><a class="nav-link" href="#home">Home</a></li>
+          <li><a class="nav-link" href="#services">Services</a></li>
           <li><a class="nav-link" href="#dashboards">Dashboards</a></li>
           <li><a class="nav-link" href="#applications">Applications</a></li>
           <li><a class="nav-link" href="store.html">Store</a></li>
@@ -146,30 +148,122 @@
           <div class="hero-media">
             <img
               class="hero-img zoomable"
-              src="assets/img/hero/Home.png"
-              alt="Shell Key hero"
+              src="assets/img/hero/refinery-4d.jpg"
+              alt="Refinery model built up from a Shell Key 4D construction schedule"
               loading="eager"
-              data-full="assets/img/hero/Home.png"
+              data-full="assets/img/hero/refinery-4d.jpg"
             />
           </div>
 
           <!-- Banner text below image -->
           <div class="hero-banner">
-            <h1>Digital Project Controls</h1>
+            <h1>Project Controls for Turnarounds, Shutdowns &amp; New Construction</h1>
             <p>
-              Real-time dashboards, mobile applications, and project intelligence built for industrial execution,
-              turnarounds, and leadership visibility.
+              Scheduling, progress and reporting portals, and inspection tracking for refineries, chemical plants,
+              LNG and steel mills. Built and run by someone with 32 years on these jobs.
             </p>
 
             <div class="hero-cta">
-              <a class="btn btn-primary" href="#contact">Request a Demo</a>
+              <a class="btn btn-primary" href="/?interest=schedule-health-assessment#contact">Free Schedule Health Check</a>
+              <a class="btn btn-ghost" href="#services">See Our Services</a>
               <a class="btn btn-ghost" href="#dashboards">View Examples</a>
-              <a class="btn btn-ghost" href="store.html">Visit the Store</a>
             </div>
           </div>
         </div>
       </div>
     </section>
+
+
+    <!-- ============================================================
+         SHELL KEY WEBSITE — MAIN FOCUS SERVICES (Dec 2026)
+         PURPOSE: Lead the homepage with turnaround, shutdown and new
+           construction services and portals, plus inspection/NDE.
+         SAFE TO EDIT: Card text, list items, links.
+         DO NOT CHANGE: Section ID (#services) — the nav links to it.
+         ============================================================ -->
+    <style>
+      #services .sk-lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;align-items:stretch}
+      #services .sk-lane{background:linear-gradient(160deg,#142344,#0b1630);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:28px 26px;display:flex;flex-direction:column;gap:14px;color:#eaf2ff}
+      #services .sk-lane-tag{text-transform:uppercase;letter-spacing:.11em;font-size:.78rem;font-weight:800;color:#97e76a}
+      #services .sk-lane h3{margin:0;font-size:1.45rem;line-height:1.2}
+      #services .sk-lane p{margin:0;line-height:1.6;color:#eaf2ff}
+      #services .sk-lane h4{margin:6px 0 0;font-size:.82rem;letter-spacing:.09em;text-transform:uppercase;color:#ffffff}
+      #services .sk-lane ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+      #services .sk-lane li{padding-left:24px;position:relative;line-height:1.45;color:#eaf2ff}
+      #services .sk-lane li::before{content:"✓";color:#83e000;font-weight:800;position:absolute;left:0}
+      #services .sk-lane li a{color:#ffffff;text-decoration:underline;text-decoration-color:rgba(124,255,0,.6);text-underline-offset:3px}
+      #services .sk-lane li a:hover{color:#7CFF00}
+      #services .sk-lane .btn{margin-top:auto;align-self:flex-start}
+      @media (max-width:980px){#services .sk-lanes{grid-template-columns:1fr}}
+    </style>
+    <section id="services" class="section" aria-labelledby="services-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="services-title">What Shell Key does on your project</h2>
+          <p style="color:#eaf2ff">Hands-on scheduling and project controls, plus the portals your team uses every day to see progress, inspections and what's next.</p>
+        </div>
+        <div class="sk-lanes">
+          <article class="sk-lane">
+            <div class="sk-lane-tag">Turnarounds &amp; Shutdowns</div>
+            <h3>Plan it tight. Track it every shift.</h3>
+            <p>From the worklist to the last box-up, we build the schedule, keep it current through the outage, and flag slips the same shift.</p>
+            <h4>Services</h4>
+            <ul>
+              <li>Turnaround schedule built from your worklist</li>
+              <li>Scope freeze, discovery work and permit logic</li>
+              <li>Shift updates, critical path and recovery plans</li>
+              <li>Onsite or remote turnaround planning support</li>
+            </ul>
+            <h4>Portals</h4>
+            <ul>
+              <li><a href="products/turnaround-management.html">Turnaround Management System</a></li>
+              <li><a href="#dashboards">Turnaround Wall Chart</a> and Daily Field Reporting</li>
+              <li><a href="store.html#eli">Shell Key ELI</a> for your worklist and schedule</li>
+            </ul>
+            <a class="btn btn-primary" href="/?interest=turnaround-support#contact">Talk About Your Turnaround</a>
+          </article>
+          <article class="sk-lane">
+            <div class="sk-lane-tag">New Construction</div>
+            <h3>A master schedule the whole job can trust.</h3>
+            <p>Engineering, procurement, construction and commissioning in one P6 or MS Project schedule, with a portal so owners and contractors see the same picture.</p>
+            <h4>Services</h4>
+            <ul>
+              <li>Master schedules and baseline reviews</li>
+              <li>Weekly updates, forecasts and variance reports</li>
+              <li>Contractor schedule review and integration</li>
+              <li>Part-time coverage from 10 hours a week</li>
+            </ul>
+            <h4>Portals</h4>
+            <ul>
+              <li><a href="products/project-system.html">Project System</a> and <a href="products/contractor-system.html">Contractor System</a></li>
+              <li><a href="products/dcma-health-reviewer.html">DCMA Schedule Health Reviewer</a></li>
+              <li><a href="products/4d-schedule-sequence.html">4D Schedule Sequence</a> and <a href="products/bid-board.html">Bid Board</a></li>
+            </ul>
+            <a class="btn btn-primary" href="/?interest=new-construction-scheduling#contact">Talk About Your Project</a>
+          </article>
+          <article class="sk-lane">
+            <div class="sk-lane-tag">Inspection &amp; NDE</div>
+            <h3>Every weld, test and hold point tracked.</h3>
+            <p>Inspection planning and tracking from a former API and CWI inspector, tied to the schedule so testing never surprises the critical path.</p>
+            <h4>Services</h4>
+            <ul>
+              <li>Inspection and test plans (ITPs)</li>
+              <li>NDE and API inspection request tracking</li>
+              <li>Turnaround inspection planning</li>
+              <li>QA/QC and inspection SOPs and training</li>
+            </ul>
+            <h4>Portals</h4>
+            <ul>
+              <li><a href="products/inspection-system.html">NDE OneSystem</a></li>
+              <li><a href="products/api-1104-im.html">API 1104 IM</a> and <a href="products/api-653-im.html">API 653 IM</a></li>
+              <li><a href="products/aws-cwi-im.html">AWS-CWI IM</a> and <a href="products/bluelink-inspection.html">BlueLink Inspection</a></li>
+            </ul>
+            <a class="btn btn-primary" href="/?interest=inspection-system#contact">Talk About Inspection</a>
+          </article>
+        </div>
+      </div>
+    </section>
+    <!-- ================= END MAIN FOCUS SERVICES ================= -->
 
     <!-- ============================================================
          SHELL KEY WEBSITE — SCHEDULING SERVICE OFFER
@@ -607,6 +701,8 @@
                   <span>I'm interested in</span>
                   <select id="qInterest">
                     <!-- SERVICE INQUIRY: New option for scheduling leads. Keep value unchanged for future CRM integrations. -->
+                    <option value="turnaround-support">Turnaround / Shutdown Scheduling &amp; Portals</option>
+                    <option value="new-construction-scheduling">New Construction Scheduling &amp; Portals</option>
                     <option value="eli">Shell Key ELI — Personalized Demonstration</option>
                     <option value="master-scheduling-10">Master Scheduling — 10 Hours/Week</option>
                     <option value="master-scheduling-20">Master Scheduling — 20 Hours/Week</option>
@@ -619,7 +715,6 @@
                     <option value="bid-board">Bid Board (Louisiana public bids)</option>
                     <option value="inspection-system">Inspection System (NDE / API)</option>
                     <option value="apps">Field / mobile applications</option>
-                    <option value="ai-website-studio">A website for my business</option>
                     <option value="training">Training or SOPs</option>
                     <option value="other">Something else</option>
                   </select>

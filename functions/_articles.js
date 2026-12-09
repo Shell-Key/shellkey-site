@@ -71,7 +71,14 @@ export async function retryIndexNow(env, request) {
 }
 
 const MODEL = "claude-sonnet-5-5";
-const WEEKDAY = "Mon";                                     // the day new articles are written
+// DAILY ARTICLES (Dec 2026): one article every weekday.
+//   Monday     = a product article (how one Shell Key portal or service helps a team)
+//   Tue-Fri    = a field article from BRAND.article_topics (turnarounds, shutdowns, new construction,
+//                inspection/NDE), teaching first and pointing to the related Shell Key service.
+// New articles are saved as DRAFTS. Kirby gets the full text by email and presses Publish in
+// the CRM to publish. Set ARTICLES_AUTO_PUBLISH = yes in Cloudflare to publish without approval.
+const ARTICLE_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const PRODUCT_DAY = "Mon";
 const CATEGORIES = [...(BRAND.post_categories || ["software", "wallcharts", "apps", "builds"]), "services"];
 
 export async function ensureArticlesTable(db) {
@@ -114,9 +121,9 @@ export async function writeWeeklyArticle(env, { force = false, slug = "", reques
   await ensureArticlesTable(db);
   const { weekday } = todayParts();
   if (!force) {
-    if (weekday !== WEEKDAY) return { ok: true, skipped: true, message: "Articles are written on Mondays." };
-    const recent = await db.prepare("SELECT COUNT(*) n FROM articles WHERE created_at >= datetime('now','-6 days')").first();
-    if (recent.n) return { ok: true, skipped: true, message: "This week's article is already written." };
+    if (!ARTICLE_DAYS.includes(weekday)) return { ok: true, skipped: true, message: "Articles are written Monday to Friday." };
+    const recent = await db.prepare("SELECT COUNT(*) n FROM articles WHERE created_at >= datetime('now','-20 hours')").first();
+    if (recent.n) return { ok: true, skipped: true, message: "Today's article is already written." };
   }
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set in Cloudflare yet");
 
@@ -124,12 +131,22 @@ export async function writeWeeklyArticle(env, { force = false, slug = "", reques
   const pool = ARTICLE_OFFERS.filter((p) => CATEGORIES.includes(p.cat) && !(BRAND.never || []).includes(p.slug));
   const last = {};
   ((await db.prepare("SELECT item, MAX(created_at) d FROM articles GROUP BY item").all()).results || []).forEach((r) => { last[r.item] = r.d; });
-  const product = slug ? ARTICLE_OFFERS.find((p) => p.slug === slug) : (!last.eli ? ELI_SERVICE : pool.sort((a, b) => (last[a.slug] || "").localeCompare(last[b.slug] || ""))[0]);
+  // Field-topic day (Tue-Fri, or a forced run on those days): pick the topic used least recently.
+  const findOffer = (s) => ARTICLE_OFFERS.find((p) => p.slug === s) || (s === "project-controls-specialist" ? ELI_SERVICE : null);
+  let topic = null;
+  const topics = (BRAND.article_topics || []).filter((t) => t && t.topic && findOffer(t.item) && !(BRAND.never || []).includes(t.item));
+  if (!slug && last.eli && weekday !== PRODUCT_DAY && topics.length) {
+    const used = {};
+    ((await db.prepare("SELECT item_label, MAX(created_at) d FROM articles GROUP BY item_label").all()).results || []).forEach((r) => { used[r.item_label] = r.d; });
+    topic = [...topics].sort((a, b) => (used[a.topic] || "").localeCompare(used[b.topic] || ""))[0];
+  }
+  const product = topic ? findOffer(topic.item) : slug ? ARTICLE_OFFERS.find((p) => p.slug === slug) : (!last.eli ? ELI_SERVICE : pool.sort((a, b) => (last[a.slug] || "").localeCompare(last[b.slug] || ""))[0]);
   if (!product) throw new Error("No product to write about");
   const pastTitles = ((await db.prepare("SELECT title FROM articles ORDER BY id DESC LIMIT 20").all()).results || []).map((r) => r.title);
 
   const system = [
     `You write helpful articles for ${BRAND.company}'s website (${BRAND.site}), ${BRAND.place}, in the owner's voice.`,
+    "", "MAIN FOCUS", BRAND.main_focus || "",
     "", "WHO WE ARE", ...BRAND.who_we_are.map((x) => "- " + x),
     "", "AUDIENCES", ...BRAND.audiences.map((x) => "- " + x),
     "", "RULES",
@@ -143,8 +160,16 @@ export async function writeWeeklyArticle(env, { force = false, slug = "", reques
     "- Title: what someone would type into Google, under 65 characters, no clickbait. Description: one sentence under 155 characters.",
     "", 'Reply with JSON only: {"title":"...","description":"...","lede":"one or two sentences","sections":[{"heading":"...","paragraphs":["..."],"bullets":["..."]}]}',
   ].join("\n");
-  const user = [
-    "Write this week's article about this product: how it helps a team, where it saves time and money, and who it is for.",
+  const user = topic ? [
+    `Write today's article on this topic: ${topic.topic}`,
+    "Teach it the way an experienced turnaround and construction hand would explain it to a planner or superintendent: the problem, why it costs time and money on the job, and a practical way to handle it. Most of the article is the lesson.",
+    "In the last section, explain in two or three sentences how this Shell Key service or portal helps with it (only use these facts), and invite the reader to get in touch or try the demo if there is one:",
+    JSON.stringify({ name: product.name, tagline: product.tagline, description: product.short, highlights: product.bullets,
+      free_demo: product.demo ? "yes, free in the browser, no card, no install" : "no" }, null, 1),
+    "Only state industry facts and code requirements you are certain of; if unsure, describe the practice in general terms instead.",
+    pastTitles.length ? "\nEarlier article titles (do not repeat them):\n" + pastTitles.map((t) => "- " + t).join("\n") : "",
+  ].join("\n") : [
+    "Write today's article about this product: how it helps a team on turnarounds, shutdowns or new construction, where it saves time and money, and who it is for.",
     "PRODUCT (only use these facts):",
     JSON.stringify({ name: product.name, tagline: product.tagline, description: product.short, highlights: product.bullets,
       price: product.price ? product.price + (product.price_note ? " " + product.price_note : "") : "",
@@ -169,17 +194,26 @@ export async function writeWeeklyArticle(env, { force = false, slug = "", reques
   let s = slugify(a.title) || slugify(product.name);
   if (await db.prepare("SELECT 1 FROM articles WHERE slug=?").bind(s).first()) s += "-" + Date.now().toString(36);
   const body = JSON.stringify({ lede: a.lede || "", sections: a.sections });
-  await db.prepare("INSERT INTO articles (slug, item, item_label, title, description, body) VALUES (?,?,?,?,?,?)")
-    .bind(s, product.slug, product.name, String(a.title).slice(0, 120), String(a.description || a.lede || "").slice(0, 200), body).run();
+  // The owner-approved ELI intro goes live; everything else is a draft unless auto-publish is on.
+  const autoPublish = String(env.ARTICLES_AUTO_PUBLISH || "").toLowerCase() === "yes" || (product.slug === "eli" && !last.eli);
+  const status = autoPublish ? "published" : "draft";
+  await db.prepare("INSERT INTO articles (slug, item, item_label, title, description, body, status) VALUES (?,?,?,?,?,?,?)")
+    .bind(s, product.slug, topic ? topic.topic : product.name, String(a.title).slice(0, 120), String(a.description || a.lede || "").slice(0, 200), body, status).run();
 
   const url = `${BRAND.site}/articles/${s}`;
-  await notifyIndexNow(env, request, s);
-  await notify(env, `New article published: ${a.title}`, [
-    `This week's article is live on your website (about ${product.name}):`, url, "",
-    "Read it. If you want it taken down, press Hide on the Marketing tab in the CRM.",
-    "Share it on LinkedIn: it's the kind of post your audience saves.",
+  if (autoPublish) await notifyIndexNow(env, request, s);
+  // The whole article goes in the email so it can be read on a phone before publishing.
+  const fullText = [a.lede || "", ...a.sections.flatMap((x) => ["", String(x.heading || "").toUpperCase(),
+    ...(x.paragraphs || []), ...(x.bullets || []).map((b) => "  - " + b)])];
+  await notify(env, autoPublish ? `New article published: ${a.title}` : `Article ready to publish: ${a.title}`, [
+    autoPublish ? `Today's article is live on your website:` : `Today's article is written and waiting as a draft (${topic ? "field topic" : "about " + product.name}).`,
+    autoPublish ? url : "To publish it: open the CRM, Marketing tab, find it under Articles and press Publish. It goes live at:",
+    autoPublish ? "" : url, "",
+    autoPublish ? "If you want it taken down, press Hide on the Marketing tab in the CRM." : "Not happy with it? Leave it as a draft, or press Write an article now for a new one.",
+    "", "----- ARTICLE -----", "", a.title, "", ...fullText, "",
+    "https://shellkey.company/crm.html#marketing",
   ]);
-  return { ok: true, slug: s, url, title: a.title, product: product.slug };
+  return { ok: true, slug: s, url, title: a.title, product: product.slug, topic: topic ? topic.topic : "", status };
 }
 
 // ---------------------------------------------------------------- pages
@@ -244,5 +278,6 @@ export async function renderIndex(env, request) {
 
 export async function listArticles(db) {
   await ensureArticlesTable(db);
-  return (await db.prepare("SELECT id, slug, title, item_label, status, created_at FROM articles ORDER BY id DESC LIMIT 100").all()).results || [];
+  // Drafts carry their text so they can be read in the CRM before publishing.
+  return (await db.prepare("SELECT id, slug, title, item_label, status, created_at, CASE WHEN status='draft' THEN body END AS body FROM articles ORDER BY id DESC LIMIT 100").all()).results || [];
 }
