@@ -279,5 +279,12 @@ export async function renderIndex(env, request) {
 export async function listArticles(db) {
   await ensureArticlesTable(db);
   // Drafts carry their text so they can be read in the CRM before publishing.
-  return (await db.prepare("SELECT id, slug, title, item_label, status, created_at, CASE WHEN status='draft' THEN body END AS body FROM articles ORDER BY id DESC LIMIT 100").all()).results || [];
+  const rows = (await db.prepare("SELECT id, slug, title, item, item_label, status, created_at, CASE WHEN status='draft' THEN body END AS body FROM articles ORDER BY id DESC LIMIT 100").all()).results || [];
+
+  // CRM article media. Look up the same product used to render the article.
+  // Safe to change the artwork in the catalog. Preserve item IDs and draft rules.
+  return rows.map(row => {
+    const product = articleProduct(row);
+    return {...row, shareImage: row.status === "published" ? product?.social || product?.img || "" : ""};
+  });
 }
