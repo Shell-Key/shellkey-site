@@ -649,6 +649,7 @@ function postCard(p){
     if(auto)b+='<button class="btn sm" data-act="publish" data-id="'+p.id+'">Approve &amp; Post</button>';
     if(p.platform==="fbgroup")b+='<button class="btn sm" data-act="copygroup" data-id="'+p.id+'">Copy &amp; open Group</button>';
     else b+='<button class="btn sm ghost" data-act="copy" data-id="'+p.id+'">Copy</button>';
+    if(p.platform==="linkedin"&&!isArticlePreview()&&linkedFile(p.image))b+='<button class="btn sm" data-act="li-file" data-id="'+p.id+'">Copy post + get '+(isVideo(p.image)?"video":"image")+' &amp; open LinkedIn</button>';
     if(p.platform==="linkedin"&&!auto)b+='<a class="btn sm ghost" href="https://www.linkedin.com/company/shell-key/" target="_blank" rel="noopener" style="text-decoration:none">Open LinkedIn</a>';
     b+='<a class="btn sm ghost" href="'+esc(p.image)+'" download target="_blank" rel="noopener" style="text-decoration:none">'+(isVideo(p.image)?"Video":"Image")+'</a>';
     b+='<button class="btn sm ghost" data-act="save" data-id="'+p.id+'">Save edits</button>';
@@ -670,6 +671,11 @@ function postCard(p){
 function postAction(id,act,btn){
   var text=$("pt"+id)?$("pt"+id).value:"";
   var busy=function(on){btn.disabled=on;if(on){btn.dataset.l=btn.textContent;btn.textContent="Working…";}else if(btn.dataset.l)btn.textContent=btn.dataset.l;};
+  if(act==="li-file"){
+    var post=POSTS.find(function(p){return +p.id===id&&p.platform==="linkedin";});
+    if(post)prepareLinkedIn(text,post.image);
+    return;
+  }
   if(act==="copygroup"){   // open the Group first (pop-up blockers allow it on a click), then copy
     window.open(SETUP.fb_group_url||"https://www.facebook.com/groups/","_blank","noopener");
     var gdone=function(){toast("Copied. Paste it in your Facebook Group, post it, then press Mark as posted.");};
@@ -791,6 +797,41 @@ function articleCopy(text){
   var t=document.createElement("textarea");t.value=text;t.style.position="fixed";t.style.left="-10000px";document.body.appendChild(t);t.select();
   var ok=document.execCommand("copy");t.remove();return ok?Promise.resolve():Promise.reject(new Error("Clipboard unavailable"));
 }
+/* LINKEDIN MANUAL SHARING
+   Copy the words before changing tabs. Request the file separately so a
+   paste keeps the tracked link. Only the owner submits the LinkedIn post.
+   Safe to change labels. Keep URL checks and preview restrictions. */
+function linkedFile(raw){
+  if(!raw)return "";
+  try{
+    var u=new URL(raw,location.origin);
+    if(u.protocol!=="https:" || !/\.(jpe?g|png|webp|mp4)$/i.test(u.pathname))return "";
+    if(u.hostname==="shellkey.company")return location.origin+u.pathname+u.search;
+    return u.href;
+  }catch(e){return "";}
+}
+function prepareLinkedIn(text,raw){
+  if(isArticlePreview())return;
+  var file=linkedFile(raw);
+  if(!file||!text.trim()){alert("Check the post text and media before sharing.");return;}
+  var copied=articleCopy(text);
+  var link=document.createElement("a");
+  link.href=file;link.download="";link.target="_blank";link.rel="noopener noreferrer";
+  document.body.appendChild(link);link.click();link.remove();
+  window.open(ARTICLE_CHANNELS.linkedin.url,"_blank","noopener,noreferrer");
+  copied.then(function(){toast("Text copied. Attach the file in LinkedIn and paste the text.");})
+    .catch(function(){window.prompt("Copy this post manually, then attach the file in LinkedIn.",text);});
+}
+function articleMedia(a){
+  var image=linkedFile(a.shareImage);
+  var clip=a.item && POSTS.find(function(p){return p.platform==="linkedin"&&p.item===a.item&&p.status!=="rejected"&&isVideo(p.image)&&linkedFile(p.image);});
+  var video=clip?linkedFile(clip.image):"";
+  var file=image||video;
+  if(!file)return '<span class="legend">No matching media. Copy the caption and add a file manually.</span>';
+  return '<div data-li-media>'+(image&&video?'<select aria-label="LinkedIn attachment"><option value="'+esc(image)+'">Product image</option><option value="'+esc(video)+'">Product video</option></select>':'')
+    +'<a href="'+esc(file)+'" target="_blank" rel="noopener" download style="display:flex;align-items:center;gap:10px"><img loading="lazy" style="width:68px;height:68px;object-fit:contain" alt="" '+(image?'src="'+esc(image)+'"':'hidden')+'><span>Download '+(image?'image':'video')+'</span></a>'
+    +'<div class="legend">In LinkedIn, attach the file from Downloads, paste the copied post and review before publishing.</div></div>';
+}
 function articleShareOptions(){
   return Object.keys(ARTICLE_CHANNELS).map(function(k){return '<option value="'+k+'">'+ARTICLE_CHANNELS[k].label+'</option>';}).join("");
 }
@@ -822,6 +863,7 @@ function loadArticles(){
         +'<button class="btn sm'+(draft?'':' ghost')+'" data-art="'+a.id+'" data-st="'+(on?'hidden':'published')+'">'+(on?'Hide':draft?'Publish':'Show')+'</button></div>'
         +(on?'<div class="article-share"><label class="legend" for="art-channel-'+a.id+'">Where to share this article</label>'
           +'<select id="art-channel-'+a.id+'" class="article-channel" data-share-id="'+a.id+'" style="width:100%">'+articleShareOptions()+'</select>'
+          +(!isArticlePreview()?'<div data-li-panel>'+articleMedia(a)+'</div>':'')
           +'<div class="row"><button class="btn sm" data-art-action="share" data-id="'+a.id+'"'+(isArticlePreview()?' disabled title="Preview articles cannot be shared publicly"':'')+'>Copy caption &amp; open</button>'
           +'<button class="btn sm ghost" data-art-action="url" data-id="'+a.id+'">Copy '+(isArticlePreview()?'PREVIEW test URL':'article URL')+'</button></div>'
           +(!isArticlePreview()?'<div class="row"><button class="btn sm" data-art-action="facebook" data-id="'+a.id+'"'+(a.facebook_status?' disabled':'')+'>'+(a.facebook_status==="posted"?"Facebook posted":a.facebook_status?"Facebook: review required":"Approve &amp; Post to Facebook")+'</button></div>':'')
@@ -831,6 +873,18 @@ function loadArticles(){
     $("artWrap").querySelectorAll("[data-art]").forEach(function(b){b.onclick=function(){
       api("article/"+b.dataset.art,{method:"PATCH",body:{status:b.dataset.st}}).then(loadArticles);
     };});
+    $("artWrap").querySelectorAll("[data-li-panel]").forEach(function(panel){
+      var card=panel.closest(".article-share"),channel=card.querySelector(".article-channel");
+      var button=card.querySelector('[data-art-action="share"]'),choice=panel.querySelector("select"),link=panel.querySelector("a");
+      function refresh(){
+        panel.hidden=channel.value!=="linkedin";
+        if(choice){link.href=choice.value;link.querySelector("img").hidden=isVideo(choice.value);}
+        var kind=link&&isVideo(link.href)?"video":"image";
+        if(link)link.querySelector("span").textContent="Download "+kind;
+        button.textContent=!panel.hidden&&link?"Copy post + get "+kind+" & open LinkedIn":"Copy caption & open";
+      }
+      channel.onchange=refresh;if(choice)choice.onchange=refresh;refresh();
+    });
     var byId={};list.forEach(function(a){byId[a.id]=a;});
     $("artWrap").querySelectorAll("[data-art-action]").forEach(function(b){b.onclick=function(){
       var a=byId[b.dataset.id], sel=$("art-channel-"+a.id),channel=sel.value;
@@ -843,6 +897,8 @@ function loadArticles(){
         alert("This article is only in the development database. Publish or recreate it in the live Shell Key CRM before sharing publicly. You can use Copy PREVIEW test URL to inspect it.");
         return;
       }
+      var media=b.closest(".article-share").querySelector("[data-li-media] a");
+      if(channel==="linkedin"&&media){prepareLinkedIn(articleCaption(a,channel),media.href);return;}
       // Opening the window in this click event avoids most browser popup blockers.
       var dest=articleDestination(a,channel);
       if(channel==="email")window.location.href=dest;
