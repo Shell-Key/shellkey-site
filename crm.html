@@ -47,10 +47,15 @@ td.clip{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .prio{color:var(--amber);font-weight:800}
 .empty{padding:26px;text-align:center;color:var(--text2)}
 /* lead warnings */
-.f-scam{background:var(--red);color:#fff} .f-check{background:var(--amber);color:#211}
+.f-scam{background:var(--red);color:#2a0505} .f-unver,.f-failed{background:var(--amber);color:#211} .f-pitch{background:#ffa14d;color:#211} .f-ok{background:var(--green);color:#021} .f-none,.f-busy{background:#6b7a90;color:#fff} .f-known{background:transparent;border:1px solid var(--green);color:var(--green)}
 .warnbox{border:1px solid var(--amber);background:rgba(255,200,87,.1);border-radius:10px;padding:12px 14px;margin:12px 0;font-size:14px}
 .warnbox.scam{border-color:var(--red);background:rgba(255,107,107,.12)}
-.warnbox ul{margin:6px 0 0;padding-left:20px}
+.warnbox.ok,.warnbox.known{border-color:var(--green);background:rgba(74,222,128,.08)}
+.warnbox p{margin:8px 0 0}
+.warnbox ul{margin:8px 0 0;padding:0;list-style:none}
+.warnbox li{padding:3px 0 3px 24px;position:relative;overflow-wrap:anywhere}
+.warnbox li::before{position:absolute;left:2px;font-weight:800}
+.warnbox li.fail::before{content:"✕";color:var(--red)} .warnbox li.unknown::before{content:"?";color:var(--amber)} .warnbox li.pass::before{content:"✓";color:var(--green)}
 /* drawer */
 .drawer{position:fixed;inset:0 0 0 auto;width:min(680px,100%);background:var(--bg1);border-left:1px solid var(--stroke);transform:translateX(100%);transition:.2s;overflow-y:auto;z-index:20;padding:20px}
 .drawer.open{transform:none}
@@ -401,13 +406,30 @@ function loadStats(){
 
 /* ---------- leads ---------- */
 var LEADS=[];
-/* Warning labels. The rules live in functions/_spam.js */
-var FLAG={scam:"Likely scam",check:"Check first"};
+/* ---------- lead check labels (the rules live in functions/_verify.js) ---------- */
+var FLAG={scam:"Likely scam",unver:"Not verified",pitch:"Selling to you",ok:"Details match",known:"Known",none:"Not checked",busy:"Checking…"};
+var ADVICE={
+  scam:"Do not reply, call, or open anything from this lead.",
+  unver:"Not proven real. Look the company up yourself before you reply.",
+  pitch:"Looks like a sales pitch, not a customer.",
+  ok:"The company and email domain match public records. Anyone can type someone else's email into a form, so confirm it's really them before you open files or share bank details.",
+  known:"You know this sender.",none:"The company check has not run yet.",busy:"Looking up the company. This can take a minute."};
 var flagPill=function(f){return FLAG[f]?'<span class="pill f-'+f+'">'+FLAG[f]+'</span>':"";};
+
+/* Runs the full check on new leads that have not had one, one at a time.
+   It tries each lead once. "Check again" inside the lead runs it again. */
+var CHECKING=false,TRIED={};
+function runCheck(id){return api("verify/"+id,{method:"POST",body:{}});}
+function checkNewLeads(){
+  if(CHECKING)return;
+  var next=LEADS.find(function(l){return l.needs_check&&!TRIED[l.id];});if(!next)return;
+  CHECKING=true;TRIED[next.id]=1;next.flag="busy";drawLeads();
+  runCheck(next.id).catch(function(){}).then(function(){CHECKING=false;return KEY?loadLeads():null;});
+}
 var leadCols=[
   {key:"created_at",label:"When",val:function(r){return r.created_at;},render:function(r){return esc(fmtDate(r.created_at));}},
   {key:"status",label:"Status",render:function(r){return statusPill(r.status);}},
-  {key:"flag",label:"Warning",val:function(r){return FLAG[r.flag]||"";},render:function(r){return flagPill(r.flag);}},
+  {key:"flag",label:"Check",val:function(r){return FLAG[r.flag]||"";},render:function(r){return flagPill(r.flag);}},
   {key:"priority",label:"Pri",render:function(r){return r.priority?'<span class="prio" title="Customer ticked priority">★</span>':"";}},
   {key:"name",label:"Name"},{key:"company",label:"Company",clip:true},
   {key:"email",label:"Email",render:function(r){return r.email?'<a href="mailto:'+esc(r.email)+'">'+esc(r.email)+'</a>':"";}},
@@ -418,8 +440,9 @@ var leadCols=[
 ];
 function loadLeads(){
   var qs="leads?status="+encodeURIComponent($("statusFilter").value)+"&q="+encodeURIComponent($("q").value.trim());
-  return api(qs).then(function(d){LEADS=d.leads||[];var n=renderTable($("leadsTable"),leadCols,LEADS,openLead);$("count").textContent=n+" of "+LEADS.length+" shown";});
+  return api(qs).then(function(d){LEADS=d.leads||[];drawLeads();checkNewLeads();});
 }
+function drawLeads(){var n=renderTable($("leadsTable"),leadCols,LEADS,openLead);$("count").textContent=n+" of "+LEADS.length+" shown";}
 var t;$("q").oninput=function(){clearTimeout(t);t=setTimeout(loadLeads,300);};
 $("statusFilter").onchange=loadLeads;$("refresh").onclick=function(){loadStats();loadLeads();};
 $("exportCsv").onclick=function(){fetch(API+"export.csv",{headers:{authorization:"Bearer "+KEY}}).then(function(r){return r.blob();}).then(function(b){var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="shellkey-leads.csv";a.click();});};
@@ -448,8 +471,12 @@ function openLead(row){
   var id=row.id||row.lead_id;if(!id)return;
   api("lead/"+id).then(function(d){
     var L=d.lead;var dr=$("drawer");
-    var W=d.warning||{level:"",reasons:[]},BT=d.block_targets||[];
-    var warnBox=W.level?'<div class="warnbox '+W.level+'">'+flagPill(W.level)+' Check before you reply, call or click anything.<ul>'+W.reasons.map(function(r){return'<li>'+esc(r)+'</li>';}).join("")+'</ul><div class="row" style="margin-bottom:0"><button class="btn ghost sm" id="dClear">Not spam, clear warning</button></div></div>':"";
+    var W=d.check,BT=d.block_targets||[],lv=W.known?"known":W.level;
+    var warnBox='<div class="warnbox '+lv+'">'+flagPill(lv)+' '+ADVICE[lv]
+      +(W.summary?'<p>'+esc(W.summary)+'</p>':"")
+      +'<ul>'+W.checks.map(function(c){return'<li class="'+c.state+'">'+esc(c.text)+'</li>';}).join("")+'</ul>'
+      +(W.sources.length?'<details><summary>Sources checked</summary>'+W.sources.map(function(s){return'<div><a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.title)+'</a></div>';}).join("")+'</details>':"")
+      +'<div class="row" style="margin-bottom:0"><button class="btn ghost sm" id="dCheck">'+(W.stage==="full"||W.stage==="failed"?"Check again":"Run full check")+'</button>'+(W.known?"":'<button class="btn ghost sm" id="dClear">I know them</button>')+'</div></div>';
     var opts=["new","contacted","demo","quoted","won","lost","stop"].map(function(s){return'<option value="'+s+'"'+(L.status===s?" selected":"")+'>'+s+'</option>';}).join("");
     dr.innerHTML='<div class="row" style="justify-content:space-between"><h2>'+esc(L.company||L.name||L.email||"Lead #"+L.id)+'</h2><button class="btn ghost" id="dClose">Close</button></div>'
       +'<div class="row">'+statusPill(L.status)+(L.priority?'<span class="prio">★ Priority</span>':"")+'<span style="color:var(--text2)">'+esc(L.kind)+' · '+esc(fmtDate(L.created_at))+'</span></div>'
@@ -473,10 +500,12 @@ function openLead(row){
     $("dLog").onclick=function(){var n=$("dNote").value.trim();if(!n)return;api("lead/"+L.id,{method:"PATCH",body:{note:n}}).then(function(){toast("Logged");openLead({id:L.id});});};
     /* Copy for Claude: puts the lead and its warnings on the clipboard to paste in chat */
     $("dAsk").onclick=function(){
-      var txt=["Is this lead real? Should I reply, or delete and block?","","Name: "+(L.name||""),"Company: "+(L.company||""),"Email: "+(L.email||""),"Phone: "+(L.phone||""),"Wants: "+(L.item_label||L.interest||""),"Country: "+(L.ip_country||""),"Received: "+fmtDate(L.created_at),"CRM warnings: "+(W.reasons.join(" ")||"none"),"","Message:",L.message||"(none)"].join("\n");
+      var txt=["Is this lead real? Should I reply, or delete and block?","","Name: "+(L.name||""),"Company: "+(L.company||""),"Email: "+(L.email||""),"Phone: "+(L.phone||""),"Wants: "+(L.item_label||L.interest||""),"Country: "+(L.ip_country||""),"Received: "+fmtDate(L.created_at),"CRM check: "+FLAG[lv]+"\n"+W.checks.map(function(c){return "- "+c.text;}).join("\n"),"","Message:",L.message||"(none)"].join("\n");
       navigator.clipboard.writeText(txt).then(function(){toast("Copied. Paste it to Claude.");},function(){window.prompt("Copy this:",txt);});
     };
-    if($("dClear"))$("dClear").onclick=function(){api("lead/"+L.id,{method:"PATCH",body:{not_spam:true}}).then(function(){toast("Warning cleared");loadLeads();openLead({id:L.id});});};
+    $("dCheck").onclick=function(){var b=this;b.disabled=true;b.textContent="Checking… up to a minute or two";TRIED[L.id]=1;
+      runCheck(L.id).then(function(r){if(!r.ok)throw new Error(r.error);toast("Check finished");loadLeads();if(document.body.contains(b))openLead({id:L.id});}).catch(function(e){b.disabled=false;b.textContent="Check again";alert("The check did not finish: "+e.message);});};
+    if($("dClear"))$("dClear").onclick=function(){api("lead/"+L.id,{method:"PATCH",body:{not_spam:true}}).then(function(){toast("Marked as known");loadLeads();openLead({id:L.id});});};
     if($("dBlock"))$("dBlock").onclick=function(){
       if(!confirm("Delete this lead for good and block "+BT.join(" and ")+"?"+(BT.length>1?"\n\nThis blocks everyone at "+BT[1]+".":"")))return;
       api("block",{method:"POST",body:{lead_id:L.id}}).then(function(r){if(!r.ok){alert(r.error);return;}toast("Deleted and blocked");closeDrawer();loadLeads();loadStats();});

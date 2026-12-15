@@ -6,8 +6,8 @@
 // 2. Turn away people you have blocked.
 //
 // PSEUDOCODE:
-// checkLead   -> look at the email, company and message, add up points,
-//                return a level ("scam", "check" or "") and plain reasons.
+// checkLead   -> look at the wording and spelling, return points and reasons.
+//                _verify.js adds these to its outside checks and sets the label.
 // blockTargets-> decide what to block: the email, plus its company domain
 //                (never a shared one such as gmail.com).
 // findBlock   -> is this sender on the blocked list?
@@ -15,16 +15,15 @@
 // IMPORTANT: a warning never blocks or deletes anything by itself.
 // Only the "Delete and block" button in the CRM does that.
 //
-// SAFE TO CHANGE: the word lists and the two point limits below.
+// SAFE TO CHANGE: the word lists and the point limit below.
 // ============================================================
 import { clean, isEmail } from "./_lib.js";
 
 // ---------- POINT LIMITS ----------
-const SCAM_POINTS = 4;    // this many points or more = "Likely scam"
-const CHECK_POINTS = 2;   // this many points or more = "Check first"
+const CHECK_POINTS = 2;   // fewer points than this = wording is ignored
 
 // ---------- SHARED EMAIL SERVICES: the domain is never blocked ----------
-const SHARED = new Set(["gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "live.com",
+export const SHARED = new Set(["gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "live.com",
   "msn.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "gmx.com", "mail.com", "zoho.com",
   "comcast.net", "att.net", "bellsouth.net", "cox.net", "verizon.net", "charter.net", "sbcglobal.net", "eatel.net", "lusfiber.net"]);
 const OWN = new Set(["shellkey.company"]);   // never block yourself
@@ -43,6 +42,8 @@ const CANNED = [
   /provide the required services/i, /design concept ready/i, /(details|specifications|information) upon request/i,
   /available to review (the|our) project/i, /thorough vetting process/i, /internal review/i,
   /align(s)? with what we need/i, /(forward|pass) this to (whoever|the (right|appropriate))/i,
+  /identifying qualified (vendors|suppliers|contractors)/i, /confirm(ation of)? your interest|confirmation of interest/i,
+  /participating in the (proposal|bid|tender) process/i, /requisition package/i,
   /evaluating your products/i, /(quotation|quote) based on our requirements/i, /scope of work and supporting/i,
   /pricing, (current )?availability,? (and )?lead time/i, /kindly (also )?advise/i, /steps required to proceed with an order/i,
   /upcoming project/i, /full project brief/i, /potential suppliers/i, /do you accept (credit cards?|checks?)/i,
@@ -74,13 +75,18 @@ export function checkLead(lead) {
   const add = (n, why) => { points += n; reasons.push(why); };
   const domain = domainOf(lead.email), message = String(lead.message || "");
   const company = squash(lead.company);
-  if (lead.kind === "paypal") return { level: "", reasons };   // paying customers are never flagged
+  if (lead.kind === "paypal") return { points: 0, reasons };   // paying customers are never flagged
 
   // Rule 1: the email domain is one letter off the company name
   const site = squash(domain.split(".").slice(0, -1).join("."));
   const names = [company, company.replace(/(inc|llc|corp|co|ltd)$/, "")];
   if (domain && !SHARED.has(domain) && names.some((n) => oneLetterOff(n, site)))
     add(3, "Email domain (" + domain + ") is one letter off the company name. Check the spelling.");
+
+  // Rule 1b: company name with a stray "s" and "corp" or similar stuck on (Battalion Oil -> battalionscorp.com)
+  const first = squash(String(lead.company || "").trim().split(/\s+/)[0]);
+  if (first.length >= 6 && !first.endsWith("s") && new RegExp("^" + first + "s(corp|corporation|group|global|usa|inc|llc|co)$").test(site))
+    add(2, "Email domain (" + domain + ") does not match the company name. Look up the company's real website.");
 
   // Rule 2: a big company's name on an address that company does not use
   const said = squash(lead.company + " " + lead.name + " " + message);
@@ -107,7 +113,7 @@ export function checkLead(lead) {
   if (SALES_SPAM.test(message)) add(3, "Reads like a sales pitch or spam.");
   if ((message.match(/https?:\/\//gi) || []).length >= 3) add(2, "Message has three or more links.");
 
-  return { level: points >= SCAM_POINTS ? "scam" : points >= CHECK_POINTS ? "check" : "", reasons: points >= CHECK_POINTS ? reasons : [] };
+  return points >= CHECK_POINTS ? { points, reasons } : { points: 0, reasons: [] };
 }
 
 // ============================================================

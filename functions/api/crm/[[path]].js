@@ -7,7 +7,8 @@
 //   POST  /api/crm/block                 {lead_id}  block the sender AND delete that lead
 //   GET   /api/crm/blocked               blocked senders + how many times each tried again
 //   DELETE /api/crm/blocked/:id          unblock
-//   PATCH lead/:id {not_spam:true}       clear the warning on one lead
+//   POST  /api/crm/verify/:id            run the full company check on one lead
+//   PATCH lead/:id {not_spam:true}       "I know them", clears the warning on one lead
 //   GET   /api/crm/visits?days=30        page-view summary + recent sessions
 //   GET   /api/crm/sales                 PayPal events
 //   GET   /api/crm/export.csv            all leads as CSV
@@ -22,7 +23,8 @@
 //   POST  /api/crm/linkedin/start        returns the LinkedIn sign-in link
 //   POST  /api/crm/linkedin/disconnect
 import { json, bad, readJson, clean, authed, lastEvents, logEvent } from "../../_lib.js";
-import { checkLead, blockTargets, ensureBlockTable } from "../../_spam.js";
+import { fullVerify, ensureCheckTable } from "../../_verify.js";
+import { blockTargets, ensureBlockTable } from "../../_spam.js";
 import { setupStatus, today, writeDailyPosts, publishPost, results, PLATFORMS, ensureArticleShares, publishArticleFacebook } from "../../_agent.js";
 import { writeWeeklyArticle, listArticles, ensureArticlesTable, notifyIndexNow } from "../../_articles.js";
 import { linkedinStatus, startUrl as linkedinStartUrl, setSetting } from "../../_linkedin.js";
@@ -60,14 +62,18 @@ export async function onRequest({ request, env, params }) {
   if (route === "leads" && request.method === "GET") {
     const status = clean(url.searchParams.get("status"), 20);
     const qs = clean(url.searchParams.get("q"), 100);
-    let sql = "SELECT id, created_at, updated_at, kind, status, priority, name, company, email, phone, city, item, item_label, interest, timeframe, value, page, sid, ip_country, message, EXISTS(SELECT 1 FROM activity a WHERE a.lead_id=leads.id AND a.kind='notspam') AS cleared FROM leads WHERE 1=1";
+    await ensureCheckTable(db);
+    let sql = "SELECT id, created_at, updated_at, kind, status, priority, name, company, email, phone, city, item, item_label, interest, timeframe, value, page, sid, ip_country, message, EXISTS(SELECT 1 FROM activity a WHERE a.lead_id=leads.id AND a.kind='notspam') AS cleared, (SELECT level FROM lead_checks c WHERE c.lead_id=leads.id) AS chk, (SELECT stage FROM lead_checks c WHERE c.lead_id=leads.id) AS stage FROM leads WHERE 1=1";
     const b = [];
     if (status && STATUSES.includes(status)) { sql += " AND status=?"; b.push(status); }
     if (qs) { sql += " AND (name LIKE ? OR company LIKE ? OR email LIKE ? OR item_label LIKE ? OR message LIKE ?)"; for (let i = 0; i < 5; i++) b.push("%" + qs + "%"); }
     sql += " ORDER BY id DESC LIMIT 500";
-    // Add the warning to each lead, then shorten the message for the table
-    const leads = (await db.prepare(sql).bind(...b).all()).results.map(({ message, cleared, ...l }) => (
-      { ...l, snippet: String(message || "").slice(0, 160), flag: cleared ? "" : checkLead({ ...l, message }).level }));
+    // flag = label for the Check column. needs_check = the full company check has not been tried yet.
+    const leads = (await db.prepare(sql).bind(...b).all()).results.map(({ message, cleared, chk, stage, ...l }) => {
+      const known = cleared || l.kind === "paypal" || l.status === "won";
+      return { ...l, snippet: String(message || "").slice(0, 160), flag: known ? "known" : chk || "none",
+        needs_check: !known && l.status === "new" && (!stage || stage === "quick") };
+    });
     return json({ ok: true, leads });
   }
 
@@ -79,8 +85,11 @@ export async function onRequest({ request, env, params }) {
       const activity = (await db.prepare("SELECT at, kind, body FROM activity WHERE lead_id=? ORDER BY id DESC").bind(id).all()).results;
       const sales = lead.email ? (await db.prepare("SELECT at, event_type, item, amount, currency, subscription_id FROM sales WHERE payer_email=? ORDER BY id DESC").bind(lead.email).all()).results : [];
       const cleared = activity.some((a) => a.kind === "notspam");
-      const warning = cleared ? { level: "", reasons: [] } : checkLead(lead);
-      return json({ ok: true, lead, visits, activity, sales, warning, block_targets: blockTargets(lead.email) });
+      await ensureCheckTable(db);
+      const row = await db.prepare("SELECT at, result FROM lead_checks WHERE lead_id=?").bind(id).first();
+      const known = cleared || lead.kind === "paypal" || lead.status === "won";
+      const check = { known, at: row ? row.at : "", ...(row ? JSON.parse(row.result) : { level: "none", stage: "", checks: [], sources: [], summary: "" }) };
+      return json({ ok: true, lead, visits, activity, sales, check, block_targets: blockTargets(lead.email) });
     }
     if (request.method === "PATCH") {
       const b = await readJson(request); if (!b) return bad("Expected JSON");
@@ -89,17 +98,26 @@ export async function onRequest({ request, env, params }) {
         await db.prepare("INSERT INTO activity (lead_id, kind, body) VALUES (?,?,?)").bind(id, "status", "Status → " + b.status).run(); }
       if (b.value !== undefined) { sets.push("value=?"); vals.push(parseFloat(b.value) || 0); }
       if (b.notes !== undefined) { sets.push("notes=?"); vals.push(clean(b.notes, 8000)); }
-      if (b.not_spam) await db.prepare("INSERT INTO activity (lead_id, kind, body) VALUES (?,?,?)").bind(id, "notspam", "Warning cleared, marked as not spam").run();
+      if (b.not_spam) await db.prepare("INSERT INTO activity (lead_id, kind, body) VALUES (?,?,?)").bind(id, "notspam", "You marked this sender as known").run();
       if (b.note) await db.prepare("INSERT INTO activity (lead_id, kind, body) VALUES (?,?,?)").bind(id, clean(b.note_kind, 10) || "note", clean(b.note, 4000)).run();
       if (sets.length) { sets.push("updated_at=datetime('now')"); vals.push(id);
         await db.prepare("UPDATE leads SET " + sets.join(", ") + " WHERE id=?").bind(...vals).run(); }
       return json({ ok: true });
     }
     if (request.method === "DELETE") {
+      await ensureCheckTable(db);
+      await db.prepare("DELETE FROM lead_checks WHERE lead_id=?").bind(id).run();
       await db.prepare("DELETE FROM activity WHERE lead_id=?").bind(id).run();
       await db.prepare("DELETE FROM leads WHERE id=?").bind(id).run();
       return json({ ok: true });
     }
+  }
+
+  // ---------------------------------------------------------------- full company check
+  if (route === "verify" && id && request.method === "POST") {
+    const lead = await db.prepare("SELECT * FROM leads WHERE id=?").bind(id).first();
+    if (!lead) return bad("Lead not found", 404);
+    return json({ ok: true, check: await fullVerify(env, lead) });
   }
 
   // ---------------------------------------------------------------- blocked senders
@@ -110,10 +128,11 @@ export async function onRequest({ request, env, params }) {
     if (!lead) return bad("Lead not found", 404);
     const targets = blockTargets(lead.email);
     if (!targets.length) return bad("This lead has no email that can be blocked. Use Delete lead instead.");
-    await ensureBlockTable(db);
+    await ensureBlockTable(db); await ensureCheckTable(db);
     // All together: if the block fails, the lead is not deleted
     await db.batch([
       ...targets.map((v) => db.prepare("INSERT OR IGNORE INTO blocked_senders (value, label) VALUES (?,?)").bind(v, lead.company || lead.name || "")),
+      db.prepare("DELETE FROM lead_checks WHERE lead_id=?").bind(leadId),
       db.prepare("DELETE FROM activity WHERE lead_id=?").bind(leadId),
       db.prepare("DELETE FROM leads WHERE id=?").bind(leadId),
     ]);
