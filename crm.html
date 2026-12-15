@@ -46,6 +46,11 @@ td.clip{max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .s-quoted{background:#ffa14d;color:#211} .s-won{background:var(--green);color:#021} .s-lost{background:#6b7a90;color:#fff} .s-stop{background:var(--red);color:#fff}
 .prio{color:var(--amber);font-weight:800}
 .empty{padding:26px;text-align:center;color:var(--text2)}
+/* lead warnings */
+.f-scam{background:var(--red);color:#fff} .f-check{background:var(--amber);color:#211}
+.warnbox{border:1px solid var(--amber);background:rgba(255,200,87,.1);border-radius:10px;padding:12px 14px;margin:12px 0;font-size:14px}
+.warnbox.scam{border-color:var(--red);background:rgba(255,107,107,.12)}
+.warnbox ul{margin:6px 0 0;padding-left:20px}
 /* drawer */
 .drawer{position:fixed;inset:0 0 0 auto;width:min(680px,100%);background:var(--bg1);border-left:1px solid var(--stroke);transform:translateX(100%);transition:.2s;overflow-y:auto;z-index:20;padding:20px}
 .drawer.open{transform:none}
@@ -197,7 +202,8 @@ h3{font-size:15px;margin:18px 0 6px;color:var(--accent);text-transform:uppercase
           <option value="quoted">Quoted</option><option value="won">Won</option><option value="lost">Lost</option><option value="stop">Do not contact</option>
         </select>
         <button class="btn ghost" id="refresh">Refresh</button>
-        <button class="btn ghost" id="exportCsv">Export CSV</button>
+        <button class="btn ghost" id="showBlocked">Blocked senders</button>
+      <button class="btn ghost" id="exportCsv">Export CSV</button>
         <span class="legend" id="count"></span>
       </div>
       <div class="tablewrap"><table id="leadsTable"></table></div>
@@ -395,9 +401,13 @@ function loadStats(){
 
 /* ---------- leads ---------- */
 var LEADS=[];
+/* Warning labels. The rules live in functions/_spam.js */
+var FLAG={scam:"Likely scam",check:"Check first"};
+var flagPill=function(f){return FLAG[f]?'<span class="pill f-'+f+'">'+FLAG[f]+'</span>':"";};
 var leadCols=[
   {key:"created_at",label:"When",val:function(r){return r.created_at;},render:function(r){return esc(fmtDate(r.created_at));}},
   {key:"status",label:"Status",render:function(r){return statusPill(r.status);}},
+  {key:"flag",label:"Warning",val:function(r){return FLAG[r.flag]||"";},render:function(r){return flagPill(r.flag);}},
   {key:"priority",label:"Pri",render:function(r){return r.priority?'<span class="prio" title="Customer ticked priority">★</span>':"";}},
   {key:"name",label:"Name"},{key:"company",label:"Company",clip:true},
   {key:"email",label:"Email",render:function(r){return r.email?'<a href="mailto:'+esc(r.email)+'">'+esc(r.email)+'</a>':"";}},
@@ -414,6 +424,22 @@ var t;$("q").oninput=function(){clearTimeout(t);t=setTimeout(loadLeads,300);};
 $("statusFilter").onchange=loadLeads;$("refresh").onclick=function(){loadStats();loadLeads();};
 $("exportCsv").onclick=function(){fetch(API+"export.csv",{headers:{authorization:"Bearer "+KEY}}).then(function(r){return r.blob();}).then(function(b){var a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="shellkey-leads.csv";a.click();});};
 
+/* ---------- blocked senders list (opens in the side drawer) ----------
+   PSEUDOCODE: get the list, show each sender and how many times they
+   tried again, and give each one an Unblock button. */
+function openBlocked(){
+  api("blocked").then(function(d){
+    var dr=$("drawer");
+    dr.innerHTML='<div class="row" style="justify-content:space-between"><h2>Blocked senders</h2><button class="btn ghost" id="dClose">Close</button></div>'
+      +'<p class="legend">Forms from these senders are not saved and you get no alert.</p>'
+      +(d.blocked.map(function(b){return'<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--stroke);padding-bottom:10px"><div><b>'+esc(b.value)+'</b><div class="legend">'+esc(b.label||"")+' · blocked '+esc(fmtDate(b.at))+' · tried again '+b.hits+(b.hits===1?" time":" times")+'</div></div><button class="btn ghost sm" data-unblock="'+b.id+'">Unblock</button></div>';}).join("")||'<div class="empty">Nobody is blocked.</div>');
+    dr.classList.add("open");$("backdrop").classList.add("show");
+    $("dClose").onclick=closeDrawer;
+    dr.querySelectorAll("[data-unblock]").forEach(function(x){x.onclick=function(){api("blocked/"+x.dataset.unblock,{method:"DELETE"}).then(function(){toast("Unblocked");openBlocked();});};});
+  });
+}
+$("showBlocked").onclick=openBlocked;
+
 /* ---------- drawer ---------- */
 function closeDrawer(){$("drawer").classList.remove("open");$("backdrop").classList.remove("show");}
 $("backdrop").onclick=closeDrawer;
@@ -422,9 +448,12 @@ function openLead(row){
   var id=row.id||row.lead_id;if(!id)return;
   api("lead/"+id).then(function(d){
     var L=d.lead;var dr=$("drawer");
+    var W=d.warning||{level:"",reasons:[]},BT=d.block_targets||[];
+    var warnBox=W.level?'<div class="warnbox '+W.level+'">'+flagPill(W.level)+' Check before you reply, call or click anything.<ul>'+W.reasons.map(function(r){return'<li>'+esc(r)+'</li>';}).join("")+'</ul><div class="row" style="margin-bottom:0"><button class="btn ghost sm" id="dClear">Not spam, clear warning</button></div></div>':"";
     var opts=["new","contacted","demo","quoted","won","lost","stop"].map(function(s){return'<option value="'+s+'"'+(L.status===s?" selected":"")+'>'+s+'</option>';}).join("");
     dr.innerHTML='<div class="row" style="justify-content:space-between"><h2>'+esc(L.company||L.name||L.email||"Lead #"+L.id)+'</h2><button class="btn ghost" id="dClose">Close</button></div>'
       +'<div class="row">'+statusPill(L.status)+(L.priority?'<span class="prio">★ Priority</span>':"")+'<span style="color:var(--text2)">'+esc(L.kind)+' · '+esc(fmtDate(L.created_at))+'</span></div>'
+      +warnBox
       +'<div class="row"><select id="dStatus">'+opts+'</select><input id="dValue" type="number" placeholder="Expected $" value="'+(L.value||"")+'" style="width:130px" /><button class="btn" id="dSave">Save</button>'
       +(L.email?'<a class="btn ghost" href="mailto:'+esc(L.email)+'?subject='+encodeURIComponent("Re: "+(L.item_label||L.interest||"your request")+" — Shell Key")+'">Email</a>':"")
       +(L.phone?'<a class="btn ghost" href="tel:'+esc(L.phone)+'">Call</a>':"")+'</div>'
@@ -437,11 +466,21 @@ function openLead(row){
       +'<h3>Activity</h3><ul class="tl" id="dAct">'+(d.activity.map(function(a){return'<li><time>'+esc(fmtDate(a.at))+'</time>'+esc(a.kind)+': '+esc(a.body)+'</li>';}).join("")||'<li>No activity yet.</li>')+'</ul>'
       +'<h3>PayPal</h3><ul class="tl">'+(d.sales.map(function(s){return'<li><time>'+esc(fmtDate(s.at))+'</time>'+esc(s.event_type)+' '+money(s.amount)+' '+esc(s.item||"")+'</li>';}).join("")||'<li>No payments from this email.</li>')+'</ul>'
       +'<h3>Site visits before &amp; after ('+d.visits.length+')</h3><ul class="tl">'+(d.visits.map(function(v){return'<li><time>'+esc(fmtDate(v.at))+'</time>'+(v.type==="checkout"?'<b style="color:var(--accent)">CHECKOUT '+esc(v.item)+'</b> ':"")+esc(v.page)+(v.ref?' <span style="color:var(--text2)">from '+esc(v.ref.replace(/^https?:\/\//,"").slice(0,40))+'</span>':"")+'</li>';}).join("")||'<li>No tracked visits (form sent without a session id).</li>')+'</ul>'
-      +'<div class="row" style="margin-top:20px"><button class="btn danger" id="dDel">Delete lead</button></div>';
+      +'<div class="row" style="margin-top:20px"><button class="btn ghost" id="dAsk">Copy for Claude</button><button class="btn ghost" id="dDel">Delete lead</button>'+(BT.length?'<button class="btn danger" id="dBlock">Delete and block</button>':"")+'</div>';
     dr.classList.add("open");$("backdrop").classList.add("show");
     $("dClose").onclick=closeDrawer;
     $("dSave").onclick=function(){api("lead/"+L.id,{method:"PATCH",body:{status:$("dStatus").value,value:$("dValue").value,notes:$("dNotes").value}}).then(function(){toast("Saved");loadLeads();loadStats();openLead({id:L.id});});};
     $("dLog").onclick=function(){var n=$("dNote").value.trim();if(!n)return;api("lead/"+L.id,{method:"PATCH",body:{note:n}}).then(function(){toast("Logged");openLead({id:L.id});});};
+    /* Copy for Claude: puts the lead and its warnings on the clipboard to paste in chat */
+    $("dAsk").onclick=function(){
+      var txt=["Is this lead real? Should I reply, or delete and block?","","Name: "+(L.name||""),"Company: "+(L.company||""),"Email: "+(L.email||""),"Phone: "+(L.phone||""),"Wants: "+(L.item_label||L.interest||""),"Country: "+(L.ip_country||""),"Received: "+fmtDate(L.created_at),"CRM warnings: "+(W.reasons.join(" ")||"none"),"","Message:",L.message||"(none)"].join("\n");
+      navigator.clipboard.writeText(txt).then(function(){toast("Copied. Paste it to Claude.");},function(){window.prompt("Copy this:",txt);});
+    };
+    if($("dClear"))$("dClear").onclick=function(){api("lead/"+L.id,{method:"PATCH",body:{not_spam:true}}).then(function(){toast("Warning cleared");loadLeads();openLead({id:L.id});});};
+    if($("dBlock"))$("dBlock").onclick=function(){
+      if(!confirm("Delete this lead for good and block "+BT.join(" and ")+"?"+(BT.length>1?"\n\nThis blocks everyone at "+BT[1]+".":"")))return;
+      api("block",{method:"POST",body:{lead_id:L.id}}).then(function(r){if(!r.ok){alert(r.error);return;}toast("Deleted and blocked");closeDrawer();loadLeads();loadStats();});
+    };
     $("dDel").onclick=function(){if(!confirm("Delete this lead for good?"))return;api("lead/"+L.id,{method:"DELETE"}).then(function(){toast("Deleted");closeDrawer();loadLeads();loadStats();});};
   });
 }

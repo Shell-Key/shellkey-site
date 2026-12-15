@@ -1,5 +1,6 @@
 // POST /api/lead — every form on the site lands here.
 import { json, bad, readJson, clean, isEmail, geo, notify } from "../_lib.js";
+import { checkLead, findBlock } from "../_spam.js";
 
 const RATE = new Map(); // per-isolate soft limit: 10 submissions / 10 min / IP
 
@@ -30,6 +31,11 @@ export async function onRequestPost({ request, env }) {
   if (!lead.name && !lead.email && !lead.message) return bad("Nothing to send.");
   if (lead.email && !isEmail(lead.email)) return bad("That email address does not look right.");
 
+  // BLOCKED SENDERS: say "ok" so they don't know, but save nothing and send no alert
+  if (await findBlock(env.DB, lead.email)) return json({ ok: true });
+  // WARNINGS: a suspicious lead is still saved; the alert email just says so
+  const warn = checkLead(lead);
+
   const g = geo(request);
   const r = await env.DB.prepare(
     `INSERT INTO leads (kind, priority, name, company, email, phone, address, city, zip, item, item_label,
@@ -41,7 +47,8 @@ export async function onRequestPost({ request, env }) {
 
   const id = r.meta && r.meta.last_row_id;
   const what = lead.item_label || lead.interest || lead.kind;
-  await notify(env, (lead.priority ? "PRIORITY " : "") + "New lead: " + (lead.company || lead.name) + " — " + what, [
+  await notify(env, (warn.level === "scam" ? "LIKELY SCAM - " : warn.level === "check" ? "CHECK FIRST - " : "") + (lead.priority ? "PRIORITY " : "") + "New lead: " + (lead.company || lead.name) + " — " + what, [
+    ...(warn.level ? ["WARNING: do not click links or reply until you have checked this one.", ...warn.reasons.map((r) => "  " + r), ""] : []),
     "Lead #" + id + " (" + lead.kind + ")",
     "Name:     " + lead.name, "Company:  " + lead.company, "Email:    " + lead.email, "Phone:    " + lead.phone,
     "Wants:    " + what, "When:     " + lead.timeframe, "Priority: " + (lead.priority ? "YES" : "no"),
