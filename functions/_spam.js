@@ -43,6 +43,8 @@ const CANNED = [
   /provide the required services/i, /design concept ready/i, /(details|specifications|information) upon request/i,
   /available to review (the|our) project/i, /thorough vetting process/i, /internal review/i,
   /align(s)? with what we need/i, /(forward|pass) this to (whoever|the (right|appropriate))/i,
+  /evaluating your products/i, /(quotation|quote) based on our requirements/i, /scope of work and supporting/i,
+  /pricing, (current )?availability,? (and )?lead time/i, /kindly (also )?advise/i, /steps required to proceed with an order/i,
   /upcoming project/i, /full project brief/i, /potential suppliers/i, /do you accept (credit cards?|checks?)/i,
 ];
 
@@ -95,7 +97,13 @@ export function checkLead(lead) {
   if (canned >= 2) add(2, "Message uses stock wording that could go to any business.");
   if (canned >= 1 && !REAL_TOPIC.test(message)) add(1, "Never says which service or product they want.");
 
-  // Rule 4: sales pitches and link dumps
+  // Rule 4: points you to a file or link to open ("available for your review here:")
+  if (/(available|attached|download|view|access|review)[^.\n]{0,60}\bhere\s*:/i.test(message)) add(2, "Pushes you to open a project file or link. Do not open it.");
+
+  // Rule 5: company name is only a job title
+  if (/^(general contractors?|contractors?|construction|company|business|procurement)$/i.test(String(lead.company || "").trim())) add(1, "Company name is generic, not a real business name.");
+
+  // Rule 6: sales pitches and link dumps
   if (SALES_SPAM.test(message)) add(3, "Reads like a sales pitch or spam.");
   if ((message.match(/https?:\/\//gi) || []).length >= 3) add(2, "Message has three or more links.");
 
