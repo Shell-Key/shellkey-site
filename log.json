@@ -539,6 +539,18 @@
    "privacy": "public",
    "views48": null,
    "videoUrl": "https://github.com/Shell-Key/shellkey-site/releases/download/shorts/aws-cwi-im-20261210-0147.mp4"
+  },
+  {
+   "id": "DD94tHtA3Ck",
+   "url": "https://youtube.com/shorts/DD94tHtA3Ck",
+   "slug": "dcma-health-reviewer",
+   "title": "DCMA Schedule Health Reviewer: try the free demo #Shorts",
+   "slot": 6,
+   "date": "2026-12-16",
+   "postedAt": "2026-12-16T14:12:56.158Z",
+   "privacy": "public",
+   "views48": null,
+   "videoUrl": "https://github.com/Shell-Key/shellkey-site/releases/download/shorts/dcma-health-reviewer-20261216-1412.mp4"
   }
  ],
  "days": {
@@ -979,6 +991,15 @@
     11,
     12,
     21
+   ],
+   "mode": "testing",
+   "ranked": false
+  },
+  "2026-12-16": {
+   "slots": [
+    12,
+    21,
+    6
    ],
    "mode": "testing",
    "ranked": false
