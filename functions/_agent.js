@@ -1,6 +1,7 @@
 // Shell Key marketing agent.
-//   writeDailyPosts(env)  picks today's product, asks Claude for one post per platform,
-//                         saves them as drafts in the posts table.
+//   writeDailyPosts(env)  takes the next picture or video from _library.js and saves one
+//                         draft per platform. The timer does this Mon, Wed and Fri only.
+//                         Only a request that names a product (slug) still asks Claude to write.
 //   publishPost(env, id)  sends an approved post to Facebook or Instagram.
 //                         LinkedIn has no free automatic posting for company pages,
 //                         so LinkedIn posts are copied and pasted from the CRM.
@@ -18,6 +19,7 @@ import { ELI_SERVICE } from "./_services.js";
 import { BRAND } from "./_brand.js";
 import { notify } from "./_lib.js";
 import { linkedinStatus, postToLinkedIn } from "./_linkedin.js";
+import { pickFromLibrary } from "./_library.js";
 
 export const PLATFORMS = ["facebook", "instagram", "linkedin"];
 
@@ -286,10 +288,58 @@ function systemPrompt() {
   ].join("\n");
 }
 
+// ---------------------------------------------------------------- posts from the library (Mon, Wed, Fri)
+// One picture or video a day, the same on every platform, saved as drafts for approval.
+// The library id is kept in the angle column as "lib:<id>", which is how repeats are caught.
+async function writeLibraryPosts(env, day) {
+  const db = env.DB;
+  const history = (await db.prepare("SELECT angle FROM posts WHERE angle LIKE 'lib:%' GROUP BY day, angle ORDER BY MIN(id)").all())
+    .results.map((r) => r.angle.slice(4));
+  const pick = pickFromLibrary(history, day);
+  if (!pick) {
+    const why = "The post library is used up. New pictures and captions need to be added to functions/_library.js.";
+    await notify(env, "Marketing: no posts left in the library", [why, "", "https://shellkey.company/crm.html#marketing"]);
+    throw new Error(why);
+  }
+  const { entry, text, left } = pick;
+  const image = BRAND.site + "/" + entry.file;
+  const created = [];
+  for (const platform of [...PLATFORMS, "fbgroup"]) {
+    const r = await db.prepare("INSERT INTO posts (day, platform, item, item_label, angle, body, image) VALUES (?,?,?,?,?,?,?)")
+      .bind(day, platform, entry.item, entry.label, "lib:" + entry.id, text, image).run();
+    const id = r.meta.last_row_id, campaign = "p" + id;
+    const link = trackedUrl(entry.url, platform, campaign, entry.kind === "video" ? "video" : "social");
+    const body = platform === "instagram" ? text + "\nLink in bio.\n\n#ShellKey " + entry.tags
+      : platform === "linkedin" ? text + "\n" + link + "\n\n" + entry.tags
+      : text + "\n" + link;
+    await db.prepare("UPDATE posts SET body=?, link=?, campaign=? WHERE id=?").bind(body, link, campaign, id).run();
+    created.push({ id, platform });
+  }
+
+  const s = setupStatus(env), li = await linkedinStatus(env);
+  const connected = { facebook: s.facebook, instagram: s.instagram, linkedin: li.connected };
+  const posted = [];
+  if (s.auto_post) {
+    for (const c of created) {
+      if (!connected[c.platform]) continue;
+      try { await publishPost(env, c.id); posted.push(c.platform); } catch { /* the card shows the error */ }
+    }
+  }
+  const lines = [
+    `Today's ${entry.kind === "video" ? "video" : "picture"}: ${entry.label}`, text, "",
+    posted.length ? "Posted automatically: " + posted.join(", ") + ". Anything else is waiting for you."
+      : "Open the Marketing tab, read it, change anything you want, and press Approve & Post.",
+    "", "Facebook Group: press Copy & open Group, attach the file, paste, post, then press Mark as posted.",
+  ];
+  if (left <= 9) lines.push("", `Only ${left} posts are left in the library. Time to make a new batch.`);
+  if (li.connected && li.days_left <= 7) lines.push("", `LinkedIn sign-in runs out in ${li.days_left} day(s). Press Reconnect LinkedIn on the Marketing tab.`);
+  await notify(env, `Post ready: ${entry.label}`, [...lines, "", "https://shellkey.company/crm.html#marketing"]);
+  return { ok: true, day, product: entry.item, library: entry.id, left, created };
+}
+
 // ---------------------------------------------------------------- the daily job
 export async function writeDailyPosts(env, { force = false, slug = "" } = {}) {
   if (!env.DB) throw new Error("Database not bound");
-  if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set in Cloudflare yet");
   const db = env.DB;
   const day = today();
 
@@ -297,6 +347,9 @@ export async function writeDailyPosts(env, { force = false, slug = "" } = {}) {
     const have = (await db.prepare("SELECT COUNT(*) n FROM posts WHERE day=?").bind(day).first()).n;
     if (have) return { ok: true, skipped: true, day, message: "Today's posts are already written." };
   }
+
+  if (!slug) return writeLibraryPosts(env, day);
+  if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set in Cloudflare yet");
 
   const videoDay = isVideoDay(day);
   const short = videoDay ? await latestShort(env) : null;
@@ -353,10 +406,6 @@ export async function writeDailyPosts(env, { force = false, slug = "" } = {}) {
     created.push({ id, platform });
   }
 
-  // Plus today's Reels (Facebook + Instagram) from the newest YouTube Short
-  let reels = [];
-  try { reels = await addReels(env, day); created.push(...reels); } catch (e) { console.log("reels:", e.message); }
-
   const s = setupStatus(env);
   const li = await linkedinStatus(env);
   const connected = { facebook: s.facebook, instagram: s.instagram, linkedin: li.connected };
@@ -373,7 +422,6 @@ export async function writeDailyPosts(env, { force = false, slug = "" } = {}) {
     auto && posted.length ? "Posted automatically: " + posted.join(", ") + ". Anything else is waiting for you."
          : "Open the Marketing tab, read them, fix anything you want, and press Approve & Post.",
   ];
-  if (reels.length) lines.push("", "Reels: today's YouTube Short also goes to Facebook and Instagram as a Reel" + (auto ? "." : " (press Approve & Post on the Reel cards)."));
   lines.push("", "Facebook Group: press Copy & open Group on the Group card, paste it in the Group, post, then press Mark as posted.");
   if (liVideo) lines.push("", "LinkedIn today is a VIDEO post. Download the video:", liVideo, "Then on the Shell Key LinkedIn page: Start a post > Video, add the video, and paste the LinkedIn text from the Marketing tab.");
   else lines.push("", "LinkedIn today is an IMAGE post" + (videoDay ? " (no new Short was found for a video)." : ". Tomorrow is a video post."));
@@ -432,31 +480,6 @@ async function postFacebookReel(env, p) {
   return start.video_id;
 }
 
-// Once a day: the newest public Short that hasn't been a Reel yet becomes a Facebook Reel and an Instagram Reel
-async function addReels(env, day) {
-  const short = await latestShort(env);
-  if (!short) return [];
-  const used = await env.DB.prepare("SELECT COUNT(*) n FROM posts WHERE image=? AND platform IN ('facebook','instagram')").bind(short.videoUrl).first();
-  if (used.n) return [];
-  const product = MARKETING_OFFERS.find((p) => p.slug === short.slug);
-  if (!product) return [];
-  const created = [];
-  for (const platform of ["facebook", "instagram"]) {
-    const r = await env.DB.prepare("INSERT INTO posts (day, platform, item, item_label, angle, body, image) VALUES (?,?,?,?,?,?,?)")
-      .bind(day, platform, product.slug, product.name, "reel", "(writing)", short.videoUrl).run();
-    const id = r.meta.last_row_id, campaign = "p" + id;
-    const link = trackedUrl(product.url, platform, campaign, "reel");
-    const tag = product.tagline || product.name;
-    const reelAction = product.demo ? "Try the free demo" : "Contact Shell Key to learn more";
-    const body = platform === "instagram"
-      ? `${tag}\n${reelAction}. Link in bio.\n\n#ShellKey #ProjectControls #Construction #Engineering #Reels`
-      : `${tag}\n${reelAction} 👇\n${link}`;
-    await env.DB.prepare("UPDATE posts SET body=?, link=?, campaign=? WHERE id=?").bind(body, link, campaign, id).run();
-    created.push({ id, platform });
-  }
-  return created;
-}
-
 // ARTICLE FACEBOOK DISTRIBUTION: explicit approval only.
 // Pseudocode: reserve one article/channel record, publish tracked link, save result.
 // Safe change: caption wording. Never auto-retry an ambiguous remote result.
@@ -502,8 +525,13 @@ export async function publishPost(env, id) {
       if (!s.facebook) throw new Error("Facebook is not connected yet. Copy the post, paste it on your Page, then press Mark as posted.");
       if (isMp4(p.image)) remote = await postFacebookReel(env, p);
       else {
-        const d = await graph(env, `/${env.FB_PAGE_ID}/feed`, { message: p.body, link: p.link, access_token: env.FB_PAGE_TOKEN });
-        remote = d.id || "";
+        // Library posts go up as a full-size picture. A plain link post would show the
+        // product's preview card, which is the same picture every time.
+        const photo = String(p.angle || "").startsWith("lib:");
+        const d = photo
+          ? await graph(env, `/${env.FB_PAGE_ID}/photos`, { url: p.image, message: p.body, access_token: env.FB_PAGE_TOKEN })
+          : await graph(env, `/${env.FB_PAGE_ID}/feed`, { message: p.body, link: p.link, access_token: env.FB_PAGE_TOKEN });
+        remote = d.post_id || d.id || "";
       }
     } else if (p.platform === "instagram") {
       if (!s.instagram) throw new Error("Instagram is not connected yet. Save the image, post it from your phone, then press Mark as posted.");

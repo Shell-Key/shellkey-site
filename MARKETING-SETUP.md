@@ -1,6 +1,6 @@
 # Marketing agent — setup
 
-Every morning the agent picks one Shell Key product, asks Claude to write a Facebook, Instagram and LinkedIn post about it, and puts them in the **Marketing** tab of your CRM (`shellkey.company/crm.html`). You read them, fix anything, and press **Approve & Post**. The **Results** tab shows clicks, leads, sales, money spent and return for every post.
+Every Monday, Wednesday and Friday the agent takes the next picture or video from the post library (`functions/_library.js`), and puts a Facebook, Instagram and LinkedIn post in the **Marketing** tab of your CRM (`shellkey.company/crm.html`). You read them, fix anything, and press **Approve & Post**. The **Results** tab shows clicks, leads, sales, money spent and return for every post.
 
 Everything runs on Cloudflare (free plan) and GitHub. The only cost is the Claude API, which is pay as you go.
 
@@ -28,7 +28,7 @@ Never paste the key into a chat, an email or a file in GitHub.
 
 1. Open `shellkey.company/crm.html` → **Marketing** tab.
 2. The green chips at the top show what is connected. Marketing tables and Claude writer should be green now.
-3. Press **Write today's posts**. In about 30 seconds three posts appear.
+3. Press **Get the next post**. The next picture or video shows up with a post for each platform.
 4. For each one: read it, fix it in the box, press **Copy**, paste it on that site (use the **Image** button to save the picture), then press **Mark as posted**. Marking it posted is what lets the Results tab track it.
 
 ## Step 4. Let the agent post to Facebook and Instagram itself (30–45 min, once)
@@ -77,7 +77,7 @@ If you ever change your Facebook password or remove the app, the token stops wor
 4. The timer worker → **Settings → Variables and Secrets** → add Secret `AGENT_KEY` with the same password.
 5. **Settings → Trigger Events → Add → Cron Triggers** → `0 12 * * *` → Add. That is 7 AM Lafayette in summer, 6 AM in winter.
 
-Now the posts are waiting for you each morning, and you get an email when they're ready (through the same email notice the site already uses for new leads).
+The timer runs every morning for the articles; social posts come in Monday, Wednesday and Friday. They're waiting for you those mornings, and you get an email when they're ready (through the same email notice the site already uses for new leads).
 
 ## Step 6. LinkedIn: the Shell Key company page
 
@@ -106,7 +106,9 @@ Once you trust the posts, add a variable `AUTO_POST` = `yes` on shellkey-site an
 
 ## Changing what the agent says
 
-Edit `functions/_brand.js` on GitHub. It holds the voice rules, audiences, which products to push (`focus`), which to never post (`never`), and what never to say. Commit, and the next set of posts follows the new rules.
+**Social posts:** edit `functions/_library.js`. It holds every picture and video, two short captions for each, the posting days, and the order. A picture isn't used again until 30 other posts have gone by, and then with its second caption. Pictures and videos live in `assets/post/`.
+
+**Articles:** edit `functions/_brand.js` on GitHub. It holds the voice rules, audiences, which products to push (`focus`), which to never post (`never`), and what never to say. Commit, and the next set of posts follows the new rules.
 
 When you add or change products: run `python build_store.py` and `python make_social_images.py`, then commit. The agent reads the same product list as the store.
 

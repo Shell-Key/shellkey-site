@@ -3,7 +3,8 @@
 // Body (optional): {"force": true} writes another set even if today's already exist,
 //                  {"slug": "bid-board"} writes about that product instead of the agent's pick.
 import { json, bad, readJson, authed, logEvent } from "../../_lib.js";
-import { writeDailyPosts } from "../../_agent.js";
+import { writeDailyPosts, today } from "../../_agent.js";
+import { isPostDay } from "../../_library.js";
 import { writeWeeklyArticle, retryIndexNow } from "../../_articles.js";
 
 function agentKeyOk(request, env) {
@@ -17,12 +18,15 @@ export async function onRequestPost({ request, env }) {
   const b = (await readJson(request)) || {};
   try {
     const indexing = await retryIndexNow(env, request);
-    const posts = await writeDailyPosts(env, { force: !!b.force, slug: String(b.slug || "") });
+    // The timer still runs every morning (articles need it), but social posts only go out
+    // on the days set in _library.js: Monday, Wednesday and Friday.
+    const off = agentKeyOk(request, env) && !b.force && !b.slug && !isPostDay(today());
+    const posts = off ? { ok: true, skipped: true, off: true } : await writeDailyPosts(env, { force: !!b.force, slug: String(b.slug || "") });
     // Weekdays: the daily article draft (never lets an article problem stop the daily posts)
     let article;
     try { article = await writeWeeklyArticle(env, { request }); } catch (e) { article = { ok: false, error: String(e.message || e) }; }
     const who = agentKeyOk(request, env) ? "Timer" : "CRM button";
-    await logEvent(env, "morning_run", true, posts.skipped ? `${who}: today's posts were already written`
+    await logEvent(env, "morning_run", true, posts.off ? `${who}: no social post today (posts go out Mon, Wed, Fri)` : posts.skipped ? `${who}: today's posts were already written`
       : `${who}: wrote ${(posts.created || []).length} posts about ${posts.product}`);
     return json({ ...posts, article, indexing });
   } catch (e) {

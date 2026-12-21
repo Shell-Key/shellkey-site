@@ -269,7 +269,7 @@ h3{font-size:15px;margin:18px 0 6px;color:var(--accent);text-transform:uppercase
       <div class="setup" id="setupChips"></div>
       <div class="note" id="runStatus" style="font-size:13px"></div>
       <div class="toolbar">
-        <button class="btn" id="writeBtn">Write today's posts</button>
+        <button class="btn" id="writeBtn">Get the next post</button>
         <button class="btn ghost" id="mktRefresh">Refresh</button>
         <button class="btn ghost" id="liBtn" title="Lets Approve &amp; Post publish LinkedIn posts on the Shell Key company page. Works once LinkedIn approves the Community Management API.">Connect LinkedIn</button>
         <span class="legend" id="mktInfo"></span>
@@ -296,7 +296,7 @@ h3{font-size:15px;margin:18px 0 6px;color:var(--accent);text-transform:uppercase
         <label class="chip" for="showPostArchive" style="cursor:pointer"><input type="checkbox" id="showPostArchive" style="margin-right:7px;vertical-align:middle" /> Show posted / rejected archive</label>
         <span class="legend">Completed posts are hidden, not deleted. Reuse Results for campaign performance.</span>
       </div>
-      <div class="note" id="mktHelp">Only drafts and approved posts appear in your daily queue. Use <b>Approve &amp; Post</b> on connected platforms, or <b>Mark as posted</b> after posting manually. Completed or rejected posts remain saved in the archive for duplicate checks and campaign results.</div>
+      <div class="note" id="mktHelp">New posts come in Monday, Wednesday and Friday. Wednesday is video day. Only drafts and approved posts show here. Use <b>Approve &amp; Post</b> on connected platforms, or <b>Mark as posted</b> after posting manually. Completed or rejected posts remain saved in the archive for duplicate checks and campaign results.</div>
       <div id="postsWrap"></div>
       <!-- ============ END DAILY WORK QUEUE & ARTICLE SHORTCUT ============ -->
     </section>
@@ -673,7 +673,7 @@ function loadMarketing(){
     if(st.linkedin&&st.linkedin_days_left<=7){lb.textContent="Reconnect LinkedIn (runs out in "+st.linkedin_days_left+" days)";lb.classList.remove("ghost");}
     POSTS=d.posts||[];
     var hasToday=POSTS.some(function(p){return p.day===d.today;});
-    $("writeBtn").textContent=hasToday?"Write another set":"Write today's posts";
+    $("writeBtn").textContent=hasToday?"Get another post":"Get the next post";
     $("writeBtn").dataset.force=hasToday?"1":"";
     var waiting=POSTS.filter(function(p){return p.status==="draft"||p.status==="approved";}).length;
     $("mktInfo").textContent=waiting?waiting+" post"+(waiting>1?"s":"")+" waiting for you":"Nothing waiting";
@@ -693,7 +693,7 @@ function loadMarketing(){
     $("postQueueCount").textContent=activePosts.length+" waiting · "+archivedPosts.length+" archived";
     var visiblePosts=archiveOn?POSTS:activePosts;
     if(!visiblePosts.length){
-      $("postsWrap").innerHTML='<div class="empty">'+(POSTS.length?'You are caught up. All completed posts are safely saved. Use Show posted / rejected archive to review them.':'No posts yet. Press Write today\'s posts to make the first set.')+'</div>';
+      $("postsWrap").innerHTML='<div class="empty">'+(POSTS.length?'You are caught up. All completed posts are safely saved. Use Show posted / rejected archive to review them.':'No posts yet. Press Get the next post to make the first set.')+'</div>';
       return;
     }
     var days={};visiblePosts.forEach(function(p){(days[p.day]=days[p.day]||[]).push(p);});
@@ -729,7 +729,7 @@ function postCard(p){
     b+='<button class="btn sm ghost" data-act="copy" data-id="'+p.id+'">Copy</button>';
   }
   return'<div class="pcard st-'+esc(p.status)+'">'
-    +'<div class="top"><span class="plat '+esc(p.platform)+'">'+esc(PLAT_NAME[p.platform]||p.platform)+'</span><span class="pill p-'+esc(p.status)+'">'+esc(p.status)+'</span><span class="meta">'+esc(p.angle||"")+' · '+esc(p.campaign||"")+'</span></div>'
+    +'<div class="top"><span class="plat '+esc(p.platform)+'">'+esc(PLAT_NAME[p.platform]||p.platform)+'</span><span class="pill p-'+esc(p.status)+'">'+esc(p.status)+'</span><span class="meta">'+esc((p.angle||"").replace(/^lib:.*/,isVideo(p.image)?"video":"picture"))+' · '+esc(p.campaign||"")+'</span></div>'
     +(isVideo(p.image)?'<video src="'+esc(p.image)+'" controls muted playsinline preload="metadata"></video>':'<img src="'+esc(p.image)+'" alt="" loading="lazy" />')
     +'<textarea id="pt'+p.id+'"'+(done||rej?" readonly":"")+'>'+esc(p.body)+'</textarea>'
     +(p.error?'<div class="err">'+esc(p.error)+'</div>':'')
@@ -771,8 +771,8 @@ function postAction(id,act,btn){
 }
 $("writeBtn").onclick=function(){
   var force=!!$("writeBtn").dataset.force;
-  if(force&&!confirm("Today's posts are already written. Write another set about a different product?"))return;
-  var b=$("writeBtn");b.disabled=true;b.textContent="Writing… (about 30 seconds)";
+  if(force&&!confirm("Today's posts are already written. Use the next one in the library too?"))return;
+  var b=$("writeBtn");b.disabled=true;b.textContent="Getting the next post…";
   api("write",{method:"POST",body:{force:force}}).then(function(r){b.disabled=false;if(!r.ok)alert(r.error||"The agent could not write posts.");loadMarketing();})
     .catch(function(){b.disabled=false;loadMarketing();});
 };
