@@ -1,0 +1,34 @@
+# Test: make sample Veo clips. Runs when the video-test branch is pushed.
+name: Veo video test
+on:
+  push:
+    branches: [video-test]
+    paths: [".github/workflows/video-test.yml", "video/veo.mjs", "video/test-shots.json"]
+  workflow_dispatch:
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/997375059089/locations/global/workloadIdentityPools/github/providers/github
+          service_account: shellkey-video@project-c3f106a8-e812-48e4-b08.iam.gserviceaccount.com
+          token_format: access_token
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Make clips
+        env: { GCP_TOKEN: "${{ steps.auth.outputs.access_token }}" }
+        run: node video/veo.mjs video/test-shots.json
+      - name: Save clips to the branch
+        if: always()
+        run: |
+          git config user.name "shellkey-bot"; git config user.email "support@shellkey.company"
+          git add -f video/out || true
+          git commit -m "Veo test clips" || echo "nothing to save"
+          git push origin HEAD:video-test
