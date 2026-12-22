@@ -1,4 +1,4 @@
-# YouTube Shorts: 3 a day at the best times.
+# YouTube Shorts: 1 a day on Monday, Wednesday and Friday, at the best time.
 # Runs every hour; shorts/plan.mjs decides if this hour is one of today's 3
 # posting times (testing all times first, then the 3 best). Each post records
 # a portal demo, adds the voice, and uploads it. Results table: open any run.

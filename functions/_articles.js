@@ -77,7 +77,7 @@ const MODEL = "claude-sonnet-5-5";
 //                inspection/NDE), teaching first and pointing to the related Shell Key service.
 // New articles are saved as DRAFTS. Kirby gets the full text by email and presses Publish in
 // the CRM to publish. Set ARTICLES_AUTO_PUBLISH = yes in Cloudflare to publish without approval.
-const ARTICLE_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const ARTICLE_DAYS = ["Mon", "Wed", "Fri"];   // same days as the social posts
 const PRODUCT_DAY = "Mon";
 const CATEGORIES = [...(BRAND.post_categories || ["software", "wallcharts", "apps", "builds"]), "services"];
 
@@ -121,7 +121,7 @@ export async function writeWeeklyArticle(env, { force = false, slug = "", reques
   await ensureArticlesTable(db);
   const { weekday } = todayParts();
   if (!force) {
-    if (!ARTICLE_DAYS.includes(weekday)) return { ok: true, skipped: true, message: "Articles are written Monday to Friday." };
+    if (!ARTICLE_DAYS.includes(weekday)) return { ok: true, skipped: true, message: "Articles are written Monday, Wednesday and Friday." };
     const recent = await db.prepare("SELECT COUNT(*) n FROM articles WHERE created_at >= datetime('now','-20 hours')").first();
     if (recent.n) return { ok: true, skipped: true, message: "Today's article is already written." };
   }

@@ -30,7 +30,8 @@ const CONFIG = JSON.parse(readFileSync(join(HERE, "products.json"), "utf8"));
 
 // ---------- settings: change here ----------
 const SLOTS = [6, 8, 11, 12, 15, 17, 19, 21];   // posting hours to test, Central time (minute :41 not needed; any time in the hour)
-const PER_DAY = 3;                              // Shorts per day
+const PER_DAY = 1;                              // Shorts per posting day
+const POST_DAYS = ["Mon", "Wed", "Fri"];        // same days as the website's social posts
 const MIN_SAMPLES = 3;                          // Shorts per slot before ranking
 const VIEWS_AFTER_HOURS = 48;                   // measure views this long after posting
 const TZ = "America/Chicago";
@@ -109,7 +110,7 @@ const plan = log.days[today];
 // Post now if one of today's slots started in the last 2 hours and hasn't gone out
 // (GitHub's timer often runs late or skips runs, so a missed slot catches up).
 const postedToday = log.posts.filter(p => p.date === today).map(p => p.slot);
-const slotNow = [hour, hour - 1, hour - 2].find(h => plan.slots.includes(h) && !postedToday.includes(h));
+const slotNow = !POST_DAYS.includes(weekday) ? undefined : [hour, hour - 1, hour - 2].find(h => plan.slots.includes(h) && !postedToday.includes(h));
 const nextProduct = CONFIG.products[log.posts.length % CONFIG.products.length].slug;
 
 // Results table on the run page
