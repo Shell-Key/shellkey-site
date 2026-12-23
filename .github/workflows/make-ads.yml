@@ -1,0 +1,67 @@
+# Makes the demo ads for the post library: Veo opener + real demo screens.
+# Runs when video/ads/ads.json changes on main, or by hand (Actions > Make demo ads > Run workflow).
+# Only ads without a video yet are made, so nothing is paid for twice.
+name: Make demo ads
+on:
+  push:
+    branches: [main]
+    paths: ["video/ads/ads.json", "video/ads/make_ad.py", ".github/workflows/make-ads.yml"]
+  workflow_dispatch:
+    inputs:
+      remake:
+        description: "Ad ids to make again, separated by spaces (blank = only new ones)"
+        required: false
+        default: ""
+permissions:
+  contents: write
+  id-token: write
+concurrency: { group: make-ads, cancel-in-progress: false }
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which openers are missing
+        id: need
+        run: |
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open("video/ads/ads.json"))
+          shots, seen = [], set()
+          for a in d["ads"]:
+              o = a["opener"]
+              if o in seen or os.path.exists(f"video/openers/{o}.mp4") or not a.get("opener_prompt"): continue
+              seen.add(o); shots.append({"id": o, "seconds": 4, "prompt": a["opener_prompt"]})
+          json.dump(shots, open("/tmp/shots.json", "w"))
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"count={len(shots)}\n")
+          print(len(shots), "opener(s) to make")
+          PY
+      - id: auth
+        if: steps.need.outputs.count != '0'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/997375059089/locations/global/workloadIdentityPools/github/providers/github
+          service_account: shellkey-video@project-c3f106a8-e812-48e4-b08.iam.gserviceaccount.com
+          token_format: access_token
+      - uses: actions/setup-node@v4
+        if: steps.need.outputs.count != '0'
+        with: { node-version: "20" }
+      - name: Make openers with Veo (about 50 cents each)
+        if: steps.need.outputs.count != '0'
+        env: { GCP_TOKEN: "${{ steps.auth.outputs.access_token }}" }
+        run: node video/veo.mjs /tmp/shots.json video/openers
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q opencv-python-headless pillow numpy playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Film the ads
+        run: python3 video/ads/make_ad.py ${{ github.event.inputs.remake }}
+      - name: Save to the website
+        run: |
+          git config user.name "shellkey-bot"; git config user.email "support@shellkey.company"
+          rm -f video/openers/report.txt
+          git add assets/post/ad-*.mp4 functions/_ads.js video/openers
+          git commit -m "New demo ads for the post library" || { echo "nothing new"; exit 0; }
+          git pull --rebase -q origin main && git push origin HEAD:main

@@ -1,0 +1,622 @@
+{
+ "_how": "Each ad = a 3-second opener (video/openers/<opener>.mp4, made by Google Veo from opener_prompt) + real demo screens. 'nav' is the menu item clicked, 'focus' is what the camera moves to, 'callouts' are the green boxes with labels (their text must appear on that screen). To add an ad: copy one, give it a new id and a new opener name, change the screens and words, and save. GitHub (Make demo ads) makes the opener, films the ad and adds it to the post library. Unused opener ready to go: op-cwi (welding inspector in a fab shop) for an AWS-CWI ad.",
+ "ads": [
+  {
+   "id": "dcma-fix",
+   "demo": "dcma-health-reviewer",
+   "start": [
+    "See the sample review"
+   ],
+   "opener": "dcma-hook",
+   "opener_start": 0.6,
+   "tag": "DCMA Schedule Health Reviewer",
+   "hook": "Is your P6 schedule any good?",
+   "hook_sub": "Load it. Get a grade in minutes.",
+   "scenes": [
+    {
+     "nav": "Dashboard",
+     "focus": {
+      "text": "Health grade"
+     },
+     "zoom": 640,
+     "head": "This one got a D.",
+     "sub": "8 of 13 DCMA checks passed.",
+     "callouts": [
+      {
+       "text": "Health grade",
+       "t1": "Grade D",
+       "t2": "8 of 13 checks passed"
+      }
+     ]
+    },
+    {
+     "focus": {
+      "text": "DCMA 14-Point at a glance"
+     },
+     "head": "Every fail is flagged red.",
+     "sub": "All 14 DCMA checks, on one screen.",
+     "callouts": [
+      {
+       "text": "Check 1",
+       "t1": "Logic: Fail",
+       "t2": "8.6% missing a link"
+      },
+      {
+       "text": "Check 7",
+       "t1": "Negative float: Fail",
+       "t2": "16 activities",
+       "side": "above"
+      }
+     ]
+    },
+    {
+     "nav": "Fix List",
+     "focus": {
+      "text": "Grounding connections",
+      "card": 0
+     },
+     "head": "Then it tells you what to fix first.",
+     "sub": "Priority, activity and the exact fix.",
+     "callouts": [
+      {
+       "text": "Grounding connections",
+       "card": 0,
+       "t1": "P1 · Fix now",
+       "t2": "add the missing predecessor"
+      }
+     ]
+    },
+    {
+     "nav": "Critical Path",
+     "focus": {
+      "text": "Driving path"
+     },
+     "head": "And what drives your finish date.",
+     "sub": "The critical path, traced for you.",
+     "callouts": [
+      {
+       "text": "Driving path",
+       "t1": "16 activities",
+       "t2": "drive the 03-Aug-27 finish"
+      }
+     ]
+    }
+   ],
+   "end_title": "Try it free on a sample schedule",
+   "end_button": "shellkey.company",
+   "item": "dcma-health-reviewer",
+   "label": "DCMA Schedule Health Reviewer",
+   "url": "https://shellkey.company/demo.html?item=dcma-health-reviewer",
+   "tags": "#PrimaveraP6 #DCMA #Scheduling",
+   "caption_a": "Is your P6 schedule any good?\nThis one got a D. Try yours free on the sample schedule.",
+   "caption_b": "Would you baseline a schedule that fails 5 DCMA checks?\nSee the fix list.",
+   "opener_prompt": "Vertical 9:16, photorealistic documentary footage, locked-off camera, no camera movement. 6 AM inside a refinery construction site trailer. A tired project manager in a white hard hat and hi-vis vest stands at a desk holding up a thick printed Gantt chart schedule, then drops it on the desk with a frustrated sigh and rubs his forehead. A desk phone is ringing. Through the window behind him, a flare stack and distillation columns in blue dawn light. Fluorescent light, coffee cup, rolled drawings. Realistic skin, natural film grain, real room sound and ringing phone. No readable text, no logos, no watermark."
+  },
+  {
+   "id": "eli-turnaround",
+   "demo": "project-system",
+   "start": [],
+   "opener": "eli-hook",
+   "opener_start": 1.0,
+   "tag": "Shell Key ELI · Turnarounds",
+   "hook": "Turnaround in 6 weeks?",
+   "hook_sub": "And the worklist still isn't a plan.",
+   "scenes": [
+    {
+     "nav": "Approved worklist",
+     "focus": {
+      "text": "Scope items"
+     },
+     "zoom": 893,
+     "head": "We turn the worklist into a plan.",
+     "sub": "Every scope item checked and packaged.",
+     "callouts": [
+      {
+       "text": "Approved scope",
+       "t1": "40 of 44 approved",
+       "t2": "ready to package"
+      }
+     ]
+    },
+    {
+     "nav": "Schedule & milestones",
+     "focus": {
+      "text": "10 behind",
+      "card": 0
+     },
+     "head": "Then a schedule by discipline.",
+     "sub": "Milestones, logic and manhours.",
+     "callouts": [
+      {
+       "text": "10 behind",
+       "card": 0,
+       "t1": "Behind? It shows.",
+       "t2": "by discipline, every day",
+       "side": "below"
+      }
+     ]
+    },
+    {
+     "nav": "Project overview",
+     "focus": {
+      "text": "Earned progress"
+     },
+     "zoom": 700,
+     "head": "And we track it to turnover.",
+     "sub": "Planned vs. earned, every day.",
+     "callouts": [
+      {
+       "text": "Earned progress",
+       "t1": "43% earned",
+       "t2": "against 50.1% planned"
+      }
+     ]
+    }
+   ],
+   "end_title": "Planning and scheduling for your next turnaround",
+   "end_button": "Book a worklist demo",
+   "item": "eli",
+   "label": "Shell Key ELI",
+   "url": "https://shellkey.company/?interest=eli#contact",
+   "tags": "#Turnaround #Shutdown #PrimaveraP6",
+   "caption_a": "Turnaround coming and the worklist still isn't a plan?\nWe build the schedule and track it to turnover. Ask for a worklist demo.",
+   "caption_b": "Shutdown in a few weeks?\nSend us the worklist. We'll show you the plan.",
+   "opener_prompt": "Vertical 9:16, photorealistic documentary footage. Late night in a refinery maintenance planning office before a turnaround. A turnaround planner in a company polo shirt sits surrounded by tall stacks of paper work orders, binders and a long printed worklist spilling off the desk onto the floor. He flips through pages, looks up at the wall calendar marked with a big red circle, and exhales. Desk lamp light, refinery lights glowing through the window. Slow push-in. Realistic, natural film grain, quiet office hum and paper sounds. No readable text, no logos, no watermark."
+  },
+  {
+   "id": "project-packages",
+   "demo": "project-system",
+   "start": [],
+   "opener": "op-progress",
+   "opener_start": 0.2,
+   "tag": "Shell Key Project System",
+   "hook": "Running the job from binders?",
+   "hook_sub": "Put every package on one screen.",
+   "scenes": [
+    {
+     "nav": "Work packages",
+     "focus": {
+      "text": "13 packages start between"
+     },
+     "head": "Every work package, owned.",
+     "sub": "And warned before it overloads.",
+     "callouts": [
+      {
+       "text": "13 packages start between",
+       "t1": "Too many starts?",
+       "t2": "it warns you first"
+      }
+     ]
+    },
+    {
+     "nav": "Progress updates",
+     "focus": {
+      "text": "Planned vs. actual"
+     },
+     "head": "Progress from the field.",
+     "sub": "Measured work, saved by date.",
+     "callouts": [
+      {
+       "text": "Planned vs. actual",
+       "t1": "Planned vs. actual",
+       "t2": "updated from the field"
+      }
+     ]
+    },
+    {
+     "nav": "Resources & cost",
+     "focus": {
+      "text": "Total current estimate"
+     },
+     "zoom": 760,
+     "head": "Cost tied to the work.",
+     "sub": "Estimate, actuals and materials.",
+     "callouts": [
+      {
+       "text": "Recorded actual cost",
+       "t1": "$540K spent",
+       "t2": "32% of the estimate"
+      }
+     ]
+    },
+    {
+     "nav": "Quality & system turnover",
+     "focus": {
+      "text": "Required checks"
+     },
+     "zoom": 760,
+     "head": "Turnover, checked off.",
+     "sub": "Nothing slips at handover.",
+     "callouts": [
+      {
+       "text": "Open checks",
+       "t1": "38 checks open",
+       "t2": "before turnover"
+      }
+     ]
+    }
+   ],
+   "end_title": "See the whole job in one place",
+   "end_button": "Look around the demo",
+   "item": "project-system",
+   "label": "Shell Key Project System",
+   "url": "https://shellkey.company/demo.html?item=project-system",
+   "tags": "#ProjectControls #Turnaround #Planning",
+   "caption_a": "Work packages, progress, cost and turnover on one screen.\nLook around the demo.",
+   "caption_b": "Still running the job from binders?\nHere's what it looks like on one screen.",
+   "opener_prompt": "Vertical 9:16, photorealistic documentary footage at night during a refinery turnaround. A general foreman in a hard hat and hi-vis vest stands on a steel platform holding a rugged tablet, looking down at crews working on a heat exchanger below, then taps the tablet. Work lights, scaffolding, steam, crane in the background. Handheld camera, natural film grain, real industrial sound. No readable text, no logos, no watermark."
+  },
+  {
+   "id": "contractor-returns",
+   "demo": "contractor-system",
+   "start": [],
+   "opener": "op-returns",
+   "opener_start": 0.2,
+   "tag": "Shell Key Contractor System",
+   "hook": "Still chasing contractors for updates?",
+   "hook_sub": "See who sent theirs and who didn't.",
+   "scenes": [
+    {
+     "nav": "Contractor returns",
+     "focus": {
+      "text": "Contractor return register"
+     },
+     "head": "Who sent their update?",
+     "sub": "Approved, submitted or missing.",
+     "callouts": [
+      {
+       "text": "Missing",
+       "card": 0,
+       "t1": "Missing",
+       "t2": "Precision Controls"
+      }
+     ]
+    },
+    {
+     "nav": "Master schedule",
+     "focus": {
+      "text": "Integrated master schedule"
+     },
+     "head": "Every contractor, one schedule.",
+     "sub": "Baseline and forecast, side by side.",
+     "callouts": [
+      {
+       "text": "WP-202",
+       "card": 0,
+       "t1": "Every package",
+       "t2": "baseline vs. forecast"
+      }
+     ]
+    },
+    {
+     "nav": "Progress & S-curves",
+     "focus": {
+      "text": "Progress variance"
+     },
+     "zoom": 760,
+     "head": "Behind plan? You'll see it first.",
+     "sub": "Progress S-curves, every period.",
+     "callouts": [
+      {
+       "text": "Progress variance",
+       "t1": "9 points behind",
+       "t2": "the baseline plan"
+      }
+     ]
+    }
+   ],
+   "end_title": "Contractor updates without the chasing",
+   "end_button": "Look around the demo",
+   "item": "contractor-system",
+   "label": "Shell Key Contractor System",
+   "url": "https://shellkey.company/demo.html?item=contractor-system",
+   "tags": "#Construction #ProjectControls #Contractors",
+   "caption_a": "Still chasing contractors for weekly updates?\nSee who sent theirs and who didn't.",
+   "caption_b": "One contractor's update is missing.\nHow long would it take you to find out?",
+   "opener_prompt": "Vertical 9:16, photorealistic documentary footage. Morning at a large industrial construction site. An owner's project manager in a white hard hat stands by his pickup truck holding a phone to his ear, frustrated, laptop open on the tailgate, steel structure and cranes going up behind him. Slow push-in. Natural daylight, real wind and site sound. No readable text, no logos, no watermark."
+  },
+  {
+   "id": "contractor-cost",
+   "demo": "contractor-system",
+   "start": [],
+   "opener": "op-cost",
+   "opener_start": 0.2,
+   "tag": "Shell Key Contractor System",
+   "hook": "Cost, crews and safety in 3 spreadsheets?",
+   "hook_sub": "Put them in one place.",
+   "scenes": [
+    {
+     "nav": "Estimates, bids & cost",
+     "focus": {
+      "text": "Current estimate"
+     },
+     "head": "Cost against the plan.",
+     "sub": "Estimate, budget, commitments, actuals.",
+     "callouts": [
+      {
+       "text": "Actual incurred cost",
+       "t1": "$2.5M spent",
+       "t2": "$3.7M to go"
+      }
+     ]
+    },
+    {
+     "nav": "Manpower",
+     "focus": {
+      "text": "Forecast peak crew"
+     },
+     "zoom": 893,
+     "head": "Crews, planned and actual.",
+     "sub": "Ramp up and ramp down by week.",
+     "callouts": [
+      {
+       "text": "Forecast peak crew",
+       "t1": "Peak crew: 77",
+       "t2": "plan the ramp-up early"
+      }
+     ]
+    },
+    {
+     "nav": "Safety",
+     "focus": {
+      "text": "Open corrective actions"
+     },
+     "zoom": 760,
+     "head": "Safety, by contractor.",
+     "sub": "Hours, incidents and open actions.",
+     "callouts": [
+      {
+       "text": "Open corrective actions",
+       "t1": "3 open actions",
+       "t2": "2 overdue"
+      }
+     ]
+    },
+    {
+     "nav": "Materials & delivery",
+     "focus": {
+      "text": "Main switchgear SWG-01"
+     },
+     "head": "Materials from order to set.",
+     "sub": "Five stages, planned vs. actual.",
+     "callouts": [
+      {
+       "text": "Overdue stage",
+       "card": 0,
+       "t1": "Running late",
+       "t2": "switchgear fabrication"
+      }
+     ]
+    }
+   ],
+   "end_title": "Cost, crews, safety and materials in one place",
+   "end_button": "Look around the demo",
+   "item": "contractor-system",
+   "label": "Shell Key Contractor System",
+   "url": "https://shellkey.company/demo.html?item=contractor-system",
+   "tags": "#ProjectControls #Construction #CostControl",
+   "caption_a": "Cost, manpower, safety and materials for every contractor, on one screen.\nTake a look.",
+   "caption_b": "How many spreadsheets does it take to run your job?\nWe got it down to one screen.",
+   "opener_prompt": "Vertical 9:16, photorealistic documentary footage. A crowded construction site trailer meeting: a project manager, superintendent and estimator in hard hats lean over a table covered with drawings, invoices and a calculator, arguing quietly about cost and manpower. Fluorescent light, refinery visible through the window. Handheld camera, natural film grain, real room sound. No readable text, no logos, no watermark."
+  },
+  {
+   "id": "api-1104",
+   "demo": "api-1104-im",
+   "start": [
+    "Continue to API 1104 IM",
+    "Go to Dashboard"
+   ],
+   "opener": "op-1104",
+   "opener_start": 0.2,
+   "tag": "API 1104 IM",
+   "hook": "Where's every weld on your spread?",
+   "hook_sub": "Inspected, rejected, repaired, released.",
+   "scenes": [
+    {
+     "nav": "Weld Dashboard",
+     "focus": {
+      "text": "Active Weld Inspection Tracking"
+     },
+     "head": "Rejects show up first.",
+     "sub": "Every weld, every status.",
+     "callouts": [
+      {
+       "text": "GW-24-1876",
+       "card": 0,
+       "t1": "Rejected weld",
+       "t2": "repair before release"
+      }
+     ]
+    },
+    {
+     "nav": "Start Weld Inspection",
+     "focus": {
+      "text": "Step 1"
+     },
+     "head": "Inspect step by step.",
+     "sub": "Guided, so nothing gets skipped.",
+     "callouts": [
+      {
+       "text": "Pipeline Inspector Guidance",
+       "t1": "Built-in guidance",
+       "t2": "for every step",
+       "side": "below"
+      }
+     ]
+    },
+    {
+     "nav": "Indications & Repairs",
+     "focus": {
+      "text": "IND-021"
+     },
+     "head": "Repairs tracked to closure.",
+     "sub": "Found, repaired, reinspected.",
+     "callouts": [
+      {
+       "text": "Incomplete fusion",
+       "card": 0,
+       "t1": "Incomplete fusion",
+       "t2": "repair and reinspect"
+      }
+     ]
+    },
+    {
+     "nav": "Weld Reports",
+     "focus": {
+      "text": "Pipeline Weld Reports"
+     },
+     "head": "Reports ready to send.",
+     "sub": "Preview, print or email.",
+     "callouts": []
+    }
+   ],
+   "end_title": "Try it on sample welds",
+   "end_button": "Open the free demo",
+   "item": "api-1104-im",
+   "label": "API 1104 IM",
+   "url": "https://shellkey.company/demo.html?item=api-1104-im",
+   "tags": "#Welding #Pipeline #API1104",
+   "caption_a": "Can you pull up any weld on the spread and know where it stands?\nTry it on sample welds.",
+   "caption_b": "How long does it take you to find one weld's repair status?",
+   "opener_prompt": "Vertical 9:16, photorealistic close documentary footage at dusk on a cross-country pipeline right-of-way. A pipeline welder in a welding hood runs a root pass on a large steel pipe joint held by a line-up clamp, bright arc light and small sparks, a second welder on the other side, side boom tractor behind. Slow sideways camera move. Real arc sound and generator hum. No readable text, no logos, no watermark."
+  },
+  {
+   "id": "api-653",
+   "demo": "api-653-im",
+   "start": [
+    "Continue to API 653 IM",
+    "Go to Dashboard"
+   ],
+   "opener": "op-653",
+   "opener_start": 0.2,
+   "tag": "API 653 IM",
+   "hook": "How many of your tanks are overdue?",
+   "hook_sub": "You should know without a spreadsheet.",
+   "scenes": [
+    {
+     "nav": "Dashboard",
+     "focus": {
+      "text": "Outstanding Inspection Tracking"
+     },
+     "head": "Every tank, one screen.",
+     "sub": "Due dates, progress and status.",
+     "callouts": [
+      {
+       "text": "TK-101",
+       "card": 0,
+       "t1": "Overdue",
+       "t2": "TK-101 inspection"
+      }
+     ]
+    },
+    {
+     "nav": "Recommendations",
+     "focus": {
+      "text": "REC-001"
+     },
+     "head": "Recommendations tracked.",
+     "sub": "From finding to client acceptance.",
+     "callouts": [
+      {
+       "text": "REC-001",
+       "card": 0,
+       "t1": "Floor repair",
+       "t2": "before return to service"
+      }
+     ]
+    },
+    {
+     "nav": "Reports",
+     "focus": {
+      "text": "API653-2026-0012"
+     },
+     "head": "Reports out the door.",
+     "sub": "Preview, print, email, accepted.",
+     "callouts": []
+    }
+   ],
+   "end_title": "Try it on sample tanks",
+   "end_button": "Open the free demo",
+   "item": "api-653-im",
+   "label": "API 653 IM",
+   "url": "https://shellkey.company/demo.html?item=api-653-im",
+   "tags": "#API653 #Inspection #StorageTank",
+   "caption_a": "Every tank, every due date, one screen.\nTake a look.",
+   "caption_b": "How many of your tanks are overdue today?\nYou should know without opening a spreadsheet.",
+   "opener_prompt": "Vertical 9:16, photorealistic drone footage at golden hour over a refinery tank farm with large white above-ground storage tanks, an inspector walking on the roof of one tank with a hand-held thickness gauge, stairway spiraling up the tank wall. Slow smooth descending drone move. Realistic, light haze, wind sound. No readable text, no logos, no watermark."
+  },
+  {
+   "id": "nde",
+   "demo": "inspection-system",
+   "start": [
+    "Continue in Demo Mode"
+   ],
+   "opener": "op-nde",
+   "opener_start": 0.2,
+   "tag": "NDE OneSystem",
+   "hook": "Still taking NDE requests by text?",
+   "hook_sub": "Request, dispatch, inspect, report.",
+   "scenes": [
+    {
+     "nav": "Dashboard",
+     "focus": {
+      "text": "Request Pipeline"
+     },
+     "zoom": 893,
+     "head": "Every request, one pipeline.",
+     "sub": "From asked for to reported.",
+     "callouts": [
+      {
+       "text": "Request Pipeline",
+       "t1": "Live pipeline",
+       "t2": "new to completed"
+      }
+     ]
+    },
+    {
+     "nav": "NDE Requests",
+     "focus": {
+      "text": "NDE Request Register"
+     },
+     "head": "Critical work first.",
+     "sub": "Priority on every request.",
+     "callouts": [
+      {
+       "text": "260717-014",
+       "card": 0,
+       "t1": "Every request tracked",
+       "t2": "method, priority, tech, status"
+      }
+     ]
+    },
+    {
+     "nav": "Technicians",
+     "focus": {
+      "text": "Certification Exceptions"
+     },
+     "head": "Certs checked before the job.",
+     "sub": "Expiring and expired, flagged.",
+     "callouts": [
+      {
+       "text": "Certification Exceptions",
+       "t1": "Cert exceptions",
+       "t2": "caught before dispatch"
+      }
+     ]
+    }
+   ],
+   "end_title": "Look around the NDE demo",
+   "end_button": "Open the free demo",
+   "item": "inspection-system",
+   "label": "NDE OneSystem",
+   "url": "https://shellkey.company/demo.html?item=inspection-system",
+   "tags": "#NDE #NDT #Inspection",
+   "caption_a": "Every NDE request, from asked for to reported.\nLook around the demo.",
+   "caption_b": "Still taking NDE requests by text message?",
+   "opener_prompt": "Vertical 9:16, photorealistic close documentary footage in a refinery pipe rack. An NDE technician in hard hat and gloves performs ultrasonic thickness testing on an insulated process pipe elbow, pressing the probe against bare steel and watching the handheld flaw detector screen glow. Shallow depth of field, real industrial ambient sound. No readable text on screens, no logos, no watermark."
+  }
+ ],
+ "spare_openers": {
+  "op-cwi": "Vertical 9:16, photorealistic documentary footage inside a structural steel fabrication shop. A certified welding inspector in safety glasses and hard hat checks a finished fillet weld on a large steel beam with a weld gauge, writes on a clipboard, sparks from welders in the background. Warm shop light, haze. Slow push-in. Real shop sound. No readable text, no logos, no watermark."
+ }
+}

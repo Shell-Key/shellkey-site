@@ -118,3 +118,13 @@ When you add or change products: run `python build_store.py` and `python make_so
 - **Leads** are form fills from those visitors.
 - **Sales** are PayPal payments whose email matches one of those leads. Someone who pays without ever filling a form can't be matched to a post; they still show on the Sales tab.
 - **Return** = (revenue − money spent) ÷ money spent. Add boost money on the Results tab, either against one post or as general spend for a platform.
+
+## Demo ads (real product screens) — added Dec 2026
+- The newest posts are 17-second demo ads: a 3-second real-looking opener from Google Veo, then the
+  real Shell Key demo screens with camera moves, a mouse pointer, green callouts and an ending card.
+- They live in assets/post/ad-*.mp4 and go out first on every post day (Mon, Wed, Fri), each one
+  waiting for Approve in the CRM like every other post. After the ads, the older library picks up again.
+- The ad list is video/ads/ads.json. Add or change an ad there and save it on main: the GitHub
+  workflow "Make demo ads" makes any missing opener with Veo (about 50 cents each, from the Shell Key
+  Google Cloud free credit), films the ad from the demo, and adds it to the post library.
+- To film one again: GitHub > Actions > Make demo ads > Run workflow, and type the ad id.

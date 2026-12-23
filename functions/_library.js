@@ -16,6 +16,8 @@
 //   Use a JPG, taller than wide (4 by 5 is best). Pictures of real job sites need
 //   the site owner's OK first.
 // ==========================================================================
+import { ADS } from "./_ads.js";   // demo ads made by video/ads/make_ad.py: these go out first
+
 export const POST_DAYS = ["Mon", "Wed", "Fri"];
 export const VIDEO_DAYS = ["Wed"];
 export const SKIP_DATES = ["12-25", "01-01"];   // month-day, no posts on these
@@ -29,6 +31,7 @@ const img = (id, item, label, url, tags, a, b) => ({ id, kind: "image", file: "a
 const vid = (id, item, label, url, tags, a, b) => ({ id, kind: "video", file: "assets/post/" + id + ".mp4", item, label, url, tags, a, b });
 
 export const LIBRARY = [
+  ...ADS,
   // ---------------- pictures (Monday and Friday), used in this order ----------------
   img("r-weld", "api-1104-im", "API 1104 IM", demo("api-1104-im"), "#Welding #NDE #Pipeline",
     "Can you pull up any weld on the job and know where it stands?\nTry it on sample welds.",
@@ -162,8 +165,8 @@ export function pickFromLibrary(history, day) {
     return n < captions(e).length && (n === 0 || history.length - last[e.id] > REUSE_AFTER);
   });
   if (!ready.length) return null;
-  // Right kind for the day first, then never used, then the one that has waited longest
-  ready.sort((x, y) => (y.kind === want) - (x.kind === want) || (uses[x.id] || 0) - (uses[y.id] || 0) || (last[x.id] ?? -1) - (last[y.id] ?? -1));
+  // Demo ads first (any post day), then the right kind for the day, then never used, then the one that has waited longest
+  ready.sort((x, y) => (!!y.top - !!x.top) || (y.kind === want) - (x.kind === want) || (uses[x.id] || 0) - (uses[y.id] || 0) || (last[x.id] ?? -1) - (last[y.id] ?? -1));
   const entry = ready[0];
   const left = LIBRARY.reduce((n, e) => n + Math.max(0, captions(e).length - (uses[e.id] || 0)), 0) - 1;
   return { entry, text: captions(entry)[uses[entry.id] || 0], left };
