@@ -1136,6 +1136,13 @@
    ],
    "mode": "testing",
    "ranked": false
+  },
+  "2026-12-24": {
+   "slots": [
+    15
+   ],
+   "mode": "testing",
+   "ranked": false
   }
  }
 }
