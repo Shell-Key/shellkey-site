@@ -31,7 +31,7 @@ jobs:
           shots, seen = [], set()
           for a in d["ads"]:
               o = a["opener"]
-              if o in seen or os.path.exists(f"video/openers/{o}.mp4") or not a.get("opener_prompt"): continue
+              if o == "kinetic" or o in seen or os.path.exists(f"video/openers/{o}.mp4") or not a.get("opener_prompt"): continue
               seen.add(o); shots.append({"id": o, "seconds": 4, "prompt": a["opener_prompt"]})
           json.dump(shots, open("/tmp/shots.json", "w"))
           open(os.environ["GITHUB_OUTPUT"], "a").write(f"count={len(shots)}\n")
@@ -47,14 +47,15 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.need.outputs.count != '0'
         with: { node-version: "20" }
-      - name: Make openers with Veo (about 50 cents each)
+      - name: Make Veo openers (only for ads that ask for one; "kinetic" ads need none)
         if: steps.need.outputs.count != '0'
         env: { GCP_TOKEN: "${{ steps.auth.outputs.access_token }}" }
         run: node video/veo.mjs /tmp/shots.json video/openers
       - name: Install tools
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          pip install -q opencv-python-headless pillow numpy playwright
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libcairo2
+          pip install -q opencv-python-headless pillow numpy playwright cairocffi
+          mkdir -p ~/.fonts && cp video/ads/fonts/*.otf ~/.fonts/ && fc-cache -f
           python3 -m playwright install --with-deps chromium
       - name: Film the ads
         run: python3 video/ads/make_ad.py ${{ github.event.inputs.remake }}
@@ -62,6 +63,6 @@ jobs:
         run: |
           git config user.name "shellkey-bot"; git config user.email "support@shellkey.company"
           rm -f video/openers/report.txt
-          git add assets/post/ad-*.mp4 functions/_ads.js video/openers
+          git add assets/post/ad-*.mp4 assets/post/car-* functions/_ads.js video/openers
           git commit -m "New demo ads for the post library" || { echo "nothing new"; exit 0; }
           git pull --rebase -q origin main && git push origin HEAD:main

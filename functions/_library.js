@@ -166,8 +166,15 @@ export function pickFromLibrary(history, day) {
   });
   if (!ready.length) return null;
   // Demo ads first (any post day), then the right kind for the day, then never used, then the one that has waited longest
-  ready.sort((x, y) => (!!y.top - !!x.top) || (y.kind === want) - (x.kind === want) || (uses[x.id] || 0) - (uses[y.id] || 0) || (last[x.id] ?? -1) - (last[y.id] ?? -1));
+  const kind = (e) => (e.kind === "carousel" ? "image" : e.kind);   // a carousel is a picture post (Mon, Fri)
+  ready.sort((x, y) => (!!y.top - !!x.top) || (kind(y) === want) - (kind(x) === want) || (uses[x.id] || 0) - (uses[y.id] || 0) || (last[x.id] ?? -1) - (last[y.id] ?? -1));
   const entry = ready[0];
   const left = LIBRARY.reduce((n, e) => n + Math.max(0, captions(e).length - (uses[e.id] || 0)), 0) - 1;
   return { entry, text: captions(entry)[uses[entry.id] || 0], left };
+}
+
+// The library entry behind a post (its angle is "lib:<id>"), e.g. to find a carousel's slides
+export function libraryEntry(angle) {
+  const id = String(angle || "").startsWith("lib:") ? String(angle).slice(4) : "";
+  return id ? LIBRARY.find((e) => e.id === id) || null : null;
 }

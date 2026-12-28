@@ -7,7 +7,8 @@
 # Output: assets/post/ad-<id>.mp4 (1080x1920, about 17 seconds), then functions/_ads.js
 # is rewritten so the marketing agent can post it. Openers live in video/openers/<name>.mp4.
 # Needs: python3, opencv-python-headless, pillow, playwright (chromium), ffmpeg.
-import json, os, sys, subprocess, http.server, threading, functools
+import json, os, sys, subprocess, http.server, threading
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
@@ -147,21 +148,28 @@ def render(spec, shots, out):
     focus = [cam_for(s["fbox"], s.get("zoom")) for s in shots]
     start = [0, 0, CAMW]
 
-    # opener frames (Veo clip, 9:16)
+    # opener: an animated schedule made here ("kinetic"), or a Veo clip from video/openers
+    kinetic = spec["opener"] == "kinetic"
     op = os.path.join(ROOT, "video", "openers", spec["opener"] + ".mp4")
-    pr = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-ss", str(spec.get("opener_start", 0.3)), "-i", op, "-vf", "fps=30,scale=1080:1920",
-                           "-frames:v", str(OPEN_F), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
-    shade = np.concatenate([np.full(420, 0.22), np.linspace(0.22, 1, 340)])[:, None, None]
     tmp = out[:-4] + ".tmp.mp4"
     enc = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", "30", "-i", "-",
                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", tmp], stdin=subprocess.PIPE)
     last = None
-    for i in range(OPEN_F):
-        b = pr.stdout.read(W * H * 3)
-        fr = np.frombuffer(b, np.uint8).reshape(H, W, 3).copy() if len(b) == W * H * 3 else last.copy()
-        fr[:760] = (fr[:760] * shade).astype(np.uint8)
-        a = ease(i / 8); paste(fr, heads[0], 0, -14 * (1 - a), a); last = fr; enc.stdin.write(fr.tobytes())
-    pr.wait()
+    if kinetic:
+        from motion import Kinetic
+        K = Kinetic(W, H, spec.get("hook_stat"), top=0.34, stat_y=0.58)
+        for i in range(OPEN_F):
+            fr = K.frame(i, OPEN_F); a = ease(i / 8); paste(fr, heads[0], 0, -14 * (1 - a), a); last = fr; enc.stdin.write(fr.tobytes())
+    else:
+        pr = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-ss", str(spec.get("opener_start", 0.3)), "-i", op, "-vf", "fps=30,scale=1080:1920",
+                               "-frames:v", str(OPEN_F), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
+        shade = np.concatenate([np.full(420, 0.22), np.linspace(0.22, 1, 340)])[:, None, None]
+        for i in range(OPEN_F):
+            b = pr.stdout.read(W * H * 3)
+            fr = np.frombuffer(b, np.uint8).reshape(H, W, 3).copy() if len(b) == W * H * 3 else last.copy()
+            fr[:760] = (fr[:760] * shade).astype(np.uint8)
+            a = ease(i / 8); paste(fr, heads[0], 0, -14 * (1 - a), a); last = fr; enc.stdin.write(fr.tobytes())
+        pr.wait()
     opener_last = last
     total = SCENES_F + TAIL_F; END_AT = SCENES_F - 12
     for f in range(total):
@@ -211,22 +219,80 @@ def render(spec, shots, out):
     enc.stdin.close(); enc.wait()
     # sound: the opener's real sound, fading out under the screens
     dur = (OPEN_F + SCENES_F + TAIL_F) / FPS
-    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-ss", str(spec.get("opener_start", 0.3)), "-i", op, "-filter_complex",
-                        f"[1:a]atrim=0:4.2,asetpts=N/SR/TB,afade=t=out:st=3.0:d=1.2,apad=whole_dur={dur}[a]", "-map", "0:v", "-map", "[a]",
-                        "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out[:-4] + ".snd.mp4"])
+    if kinetic:
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=stereo", "-map", "0:v", "-map", "1:a",
+                            "-c:v", "copy", "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", out[:-4] + ".snd.mp4"])
+    else:
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-ss", str(spec.get("opener_start", 0.3)), "-i", op, "-filter_complex",
+                            f"[1:a]atrim=0:4.2,asetpts=N/SR/TB,afade=t=out:st=3.0:d=1.2,apad=whole_dur={dur}[a]", "-map", "0:v", "-map", "[a]",
+                            "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out[:-4] + ".snd.mp4"])
     if r.returncode != 0: raise SystemExit("sound step failed for " + spec["id"])
     os.replace(out[:-4] + ".snd.mp4", out); os.remove(tmp)
 
+# ------------------------------------------------------------------ carousel (swipe post, 1080x1350 slides)
+CW, CH, CY0, CY1 = 1080, 1350, 430, 1250
+def carousel(spec, shots):
+    from motion import Kinetic
+    tag = spec["tag"].upper(); n = len(shots) + 2; files = []
+    def foot(fr, k):
+        im = Image.new("RGBA", (CW, CH - CY1), (0, 0, 0, 0)); d = ImageDraw.Draw(im); f = font("Medium", 28)
+        d.text((60, 32), "shellkey.company", font=f, fill=(150, 165, 185))
+        t = f"{k} / {n}"; d.text((CW - 60 - d.textlength(t, font=f), 32), t, font=f, fill=(150, 165, 185))
+        paste(fr, np.array(im), 0, CY1)
+    def save(fr, k):
+        p = os.path.join(ROOT, "assets", "post", f"car-{spec['id']}-{k}.jpg"); cv2.imwrite(p, fr, [cv2.IMWRITE_JPEG_QUALITY, 90]); files.append(p)
+    K = Kinetic(CW, CH, spec.get("hook_stat"), seed=11, top=0.42, stat_y=0.64)
+    fr = K.frame(70, 84)
+    paste(fr, header(tag, spec["hook"], spec["hook_sub"])[:470], 0, 0)
+    im = Image.new("RGBA", (CW, 120), (0, 0, 0, 0)); d = ImageDraw.Draw(im); f = font("Bold", 36); t = "Swipe to see how  \u2192"
+    w = d.textlength(t, font=f); d.rounded_rectangle([(CW - w) / 2 - 40, 20, (CW + w) / 2 + 40, 100], 40, fill=LIME + (255,)); d.text(((CW - w) / 2, 38), t, font=f, fill=BG)
+    paste(fr, np.array(im), 0, CH - 190); save(fr, 1)
+    WWc, WHc = CW, CY1 - CY0; camw = 760
+    for k, sc in enumerate(shots):
+        img = cv2.imread(sc["png"]); w = min(sc.get("zoom") or camw, camw); h = w * WHc / WWc
+        b = sc["fbox"]; cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        cam = [min(max(cx - w / 2, 0), PW - w), min(max(cy - h / 2, 0), PH - h), w]; sx = WWc / w
+        M = np.float32([[sx * 0.5, 0, -cam[0] * sx], [0, sx * 0.5, -cam[1] * sx]])
+        fr = np.empty((CH, CW, 3), np.uint8); fr[:] = BG[::-1]
+        fr[CY0:CY1] = cv2.warpAffine(img, M, (WWc, WHc), flags=cv2.INTER_AREA if sx < 2 else cv2.INTER_LINEAR)
+        tw = lambda px, py: ((px - cam[0]) * sx, (py - cam[1]) * sx + CY0)
+        for c in sc["calls"]:
+            bx = c["box"]; x0, y0 = tw(bx[0] - 6, bx[1] - 6); x1, y1 = tw(bx[2] + 6, bx[3] + 6)
+            cv2.rectangle(fr, (int(x0), int(y0)), (int(x1), int(y1)), (18, 255, 163), 6, cv2.LINE_AA)
+            lb = label(c["t1"], c.get("t2", "")); lx = min(max(x0, 30), CW - 30 - lb.shape[1])
+            ly = y1 + 20 if c.get("side", "below") == "below" else y0 - 20 - lb.shape[0]
+            paste(fr, lb, lx, min(max(ly, CY0 + 10), CY1 - lb.shape[0] - 10))
+        hd = header(tag, sc["head"], sc.get("sub", "")); paste(fr, hd[60:60 + CY0], 0, 0)
+        foot(fr, k + 2); save(fr, k + 2)
+    fr = Kinetic(CW, CH, None, seed=5, top=0.2).frame(60, 84); fr = (fr * 0.45).astype(np.uint8)
+    e = endcard(spec["end_title"], spec["end_button"]); paste(fr, e, 0, (CH - e.shape[0]) // 2 - 40)
+    if spec["end_button"] != "shellkey.company":
+        im = Image.new("RGBA", (CW, 80), (0, 0, 0, 0)); d = ImageDraw.Draw(im); f = font("Bold", 40); t = "shellkey.company"
+        d.text(((CW - d.textlength(t, font=f)) / 2, 10), t, font=f, fill=(255, 255, 255)); paste(fr, np.array(im), 0, (CH + e.shape[0]) // 2 - 10)
+    foot(fr, n); save(fr, n)
+    # the same slides as one PDF, for LinkedIn document (swipe) posts
+    pages = [Image.open(f).convert("RGB") for f in files]
+    pages[0].save(os.path.join(ROOT, "assets", "post", f"car-{spec['id']}.pdf"), save_all=True, append_images=pages[1:], resolution=150)
+    return files
+
 # ------------------------------------------------------------------ library file for the website
 def write_library(ads):
-    lines = ["// MADE BY video/ads/make_ad.py. Do not edit by hand: change video/ads/ads.json and run it again.",
-             "// Demo ads (real product screens with a short real-looking opener). They go out before anything else.",
-             "export const ADS = ["]
+    vids, cars = [], []
     for a in ads:
-        if not os.path.exists(os.path.join(ROOT, "assets", "post", f"ad-{a['id']}.mp4")): continue
-        e = {"id": "ad-" + a["id"], "kind": "video", "top": True, "file": f"assets/post/ad-{a['id']}.mp4", "item": a["item"],
-             "label": a["label"], "url": a["url"], "tags": a["tags"], "a": a["caption_a"], "b": a["caption_b"]}
-        lines.append("  " + json.dumps(e, ensure_ascii=False) + ",")
+        base = {"item": a["item"], "label": a["label"], "url": a["url"], "tags": a["tags"], "top": True}
+        if os.path.exists(os.path.join(ROOT, "assets", "post", f"ad-{a['id']}.mp4")):
+            vids.append(dict(base, id="ad-" + a["id"], kind="video", file=f"assets/post/ad-{a['id']}.mp4", a=a["caption_a"], b=a["caption_b"]))
+        slides = sorted([f for f in os.listdir(os.path.join(ROOT, "assets", "post")) if f.startswith(f"car-{a['id']}-") and f.endswith(".jpg")],
+                        key=lambda f: int(f.rsplit("-", 1)[1][:-4]))
+        if slides:
+            cars.append(dict(base, id="car-" + a["id"], kind="carousel", file="assets/post/" + slides[0], files=["assets/post/" + f for f in slides],
+                             a=a.get("carousel_a") or a["caption_b"], b=a.get("carousel_b") or a["caption_a"]))
+    # carousels go out on picture days (Mon, Fri), videos on Wednesday; start carousels two products later so the same product isn't back to back
+    cars = cars[2:] + cars[:2]
+    lines = ["// MADE BY video/ads/make_ad.py. Do not edit by hand: change video/ads/ads.json and run it again.",
+             "// Demo ads (videos) and carousels (swipe posts) from the real product demos. They go out before the older library.",
+             "export const ADS = ["]
+    lines += ["  " + json.dumps(e, ensure_ascii=False) + "," for e in vids + cars]
     lines.append("];")
     open(os.path.join(ROOT, "functions", "_ads.js"), "w").write("\n".join(lines) + "\n")
 
@@ -236,9 +302,12 @@ if __name__ == "__main__":
     work = os.path.join("/tmp", "ad-shots"); os.makedirs(work, exist_ok=True)
     for a in ads:
         out = os.path.join(ROOT, "assets", "post", f"ad-{a['id']}.mp4")
+        car = os.path.join(ROOT, "assets", "post", f"car-{a['id']}-1.jpg")
         if want and a["id"] not in want: continue
-        if not want and os.path.exists(out): continue
-        if not os.path.exists(os.path.join(ROOT, "video", "openers", a["opener"] + ".mp4")):
+        if not want and os.path.exists(out) and os.path.exists(car): continue
+        if a["opener"] != "kinetic" and not os.path.exists(os.path.join(ROOT, "video", "openers", a["opener"] + ".mp4")):
             print("skip", a["id"], "- opener not made yet:", a["opener"]); continue
-        print("making", a["id"]); render(a, film(a, work), out)
+        print("making", a["id"]); shots = film(a, work)
+        if want or not os.path.exists(out): render(a, shots, out)
+        if want or not os.path.exists(car): carousel(a, shots)
     write_library(ads)

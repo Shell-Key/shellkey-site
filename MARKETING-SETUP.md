@@ -128,3 +128,15 @@ When you add or change products: run `python build_store.py` and `python make_so
   workflow "Make demo ads" makes any missing opener with Veo (about 50 cents each, from the Shell Key
   Google Cloud free credit), films the ad from the demo, and adds it to the post library.
 - To film one again: GitHub > Actions > Make demo ads > Run workflow, and type the ad id.
+
+## Carousels, in-house animation, and the Ready to post screen — added Dec 28 2026
+- Every ad in video/ads/ads.json now also makes a carousel: 5 or 6 swipe slides (assets/post/car-<id>-N.jpg)
+  plus the same slides as a PDF for LinkedIn document posts. Carousels go out Monday and Friday,
+  demo videos on Wednesday. Facebook and Instagram carousels post from Approve & Post; LinkedIn goes up by
+  hand with the Slides PDF.
+- "opener": "kinetic" makes the opening 3 seconds with our own animated schedule (moving Gantt bars,
+  data date line, a big counting number from hook_stat). No Veo, no cost. Use it for every new ad.
+- The Marketing tab shows only what is ready to post: the current post and the next article.
+  History (posted, rejected, older not-posted posts, all articles) opens with the History button.
+- A post that was not posted and not rejected comes back by itself on the next post day instead of a new one.
+  Reject it to move on to the next post.

@@ -19,7 +19,7 @@ import { ELI_SERVICE } from "./_services.js";
 import { BRAND } from "./_brand.js";
 import { notify } from "./_lib.js";
 import { linkedinStatus, postToLinkedIn } from "./_linkedin.js";
-import { pickFromLibrary } from "./_library.js";
+import { libraryEntry, pickFromLibrary } from "./_library.js";
 
 export const PLATFORMS = ["facebook", "instagram", "linkedin"];
 
@@ -326,7 +326,7 @@ async function writeLibraryPosts(env, day) {
     }
   }
   const lines = [
-    `Today's ${entry.kind === "video" ? "video" : "picture"}: ${entry.label}`, text, "",
+    `Today's ${entry.kind === "video" ? "video" : entry.kind === "carousel" ? "carousel" : "picture"}: ${entry.label}`, text, "",
     posted.length ? "Posted automatically: " + posted.join(", ") + ". Anything else is waiting for you."
       : "Open the Marketing tab, read it, change anything you want, and press Approve & Post.",
     "", "Facebook Group: press Copy & open Group, attach the file, paste, post, then press Mark as posted.",
@@ -348,7 +348,24 @@ export async function writeDailyPosts(env, { force = false, slug = "" } = {}) {
     if (have) return { ok: true, skipped: true, day, message: "Today's posts are already written." };
   }
 
-  if (!slug) return writeLibraryPosts(env, day);
+  if (!slug) {
+    // A post that was never posted (and not rejected) comes back on the next post day instead of a new one
+    if (!force) {
+      const left = await db.prepare("SELECT day, angle FROM posts WHERE status IN ('draft','approved') AND day < ? AND angle LIKE 'lib:%' ORDER BY day DESC, id DESC LIMIT 1").bind(day).first();
+      if (left) {
+        const done = (await db.prepare("SELECT COUNT(*) n FROM posts WHERE day=? AND angle=? AND status IN ('posted','rejected')").bind(left.day, left.angle).first()).n;
+        if (!done) {
+          await db.prepare("UPDATE posts SET day=?, updated_at=datetime('now') WHERE day=? AND angle=? AND status IN ('draft','approved')").bind(day, left.day, left.angle).run();
+          const e = libraryEntry(left.angle);
+          await notify(env, `Post ready again: ${e ? e.label : left.angle.slice(4)}`, [
+            `The post from ${left.day} was not posted, so it is back up today.`, "",
+            "Open the Marketing tab and press Approve & Post, or Reject it to get the next one.", "", "https://shellkey.company/crm.html#marketing"]);
+          return { ok: true, day, carried: true, from: left.day, library: left.angle.slice(4) };
+        }
+      }
+    }
+    return writeLibraryPosts(env, day);
+  }
   if (!env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set in Cloudflare yet");
 
   const videoDay = isVideoDay(day);
@@ -513,6 +530,35 @@ export async function publishArticleFacebook(env, request, id, caption) {
   }
 }
 
+
+// ---------------------------------------------------------------- carousels (swipe posts, several slides)
+// The post keeps the first slide in `image`; the rest come from the library entry.
+export function carouselSlides(p) {
+  const e = libraryEntry(p.angle);
+  return e && e.kind === "carousel" && Array.isArray(e.files) ? e.files.map((f) => BRAND.site + "/" + f) : null;
+}
+async function postFacebookCarousel(env, p, slides) {
+  const ids = [];
+  for (const url of slides) {
+    const d = await graph(env, `/${env.FB_PAGE_ID}/photos`, { url, published: "false", access_token: env.FB_PAGE_TOKEN });
+    ids.push(d.id);
+  }
+  const params = { message: p.body, access_token: env.FB_PAGE_TOKEN };
+  ids.forEach((id, i) => { params[`attached_media[${i}]`] = JSON.stringify({ media_fbid: id }); });
+  const d = await graph(env, `/${env.FB_PAGE_ID}/feed`, params);
+  return d.id || "";
+}
+async function postInstagramCarousel(env, p, slides) {
+  const kids = [];
+  for (const image_url of slides.slice(0, 10)) {
+    const c = await graph(env, `/${env.IG_USER_ID}/media`, { image_url, is_carousel_item: "true", access_token: env.FB_PAGE_TOKEN });
+    kids.push(c.id);
+  }
+  const c = await graph(env, `/${env.IG_USER_ID}/media`, { media_type: "CAROUSEL", children: kids.join(","), caption: p.body, access_token: env.FB_PAGE_TOKEN });
+  const d = await graph(env, `/${env.IG_USER_ID}/media_publish`, { creation_id: c.id, access_token: env.FB_PAGE_TOKEN });
+  return d.id || "";
+}
+
 export async function publishPost(env, id) {
   const db = env.DB;
   const p = await db.prepare("SELECT * FROM posts WHERE id=?").bind(id).first();
@@ -523,7 +569,9 @@ export async function publishPost(env, id) {
   try {
     if (p.platform === "facebook") {
       if (!s.facebook) throw new Error("Facebook is not connected yet. Copy the post, paste it on your Page, then press Mark as posted.");
-      if (isMp4(p.image)) remote = await postFacebookReel(env, p);
+      const car = carouselSlides(p);
+      if (car) remote = await postFacebookCarousel(env, p, car);
+      else if (isMp4(p.image)) remote = await postFacebookReel(env, p);
       else {
         // Library posts go up as a full-size picture. A plain link post would show the
         // product's preview card, which is the same picture every time.
@@ -535,13 +583,16 @@ export async function publishPost(env, id) {
       }
     } else if (p.platform === "instagram") {
       if (!s.instagram) throw new Error("Instagram is not connected yet. Save the image, post it from your phone, then press Mark as posted.");
-      if (isMp4(p.image)) remote = await postInstagramReel(env, p);
+      const car = carouselSlides(p);
+      if (car) remote = await postInstagramCarousel(env, p, car);
+      else if (isMp4(p.image)) remote = await postInstagramReel(env, p);
       else {
         const c = await graph(env, `/${env.IG_USER_ID}/media`, { image_url: p.image, caption: p.body, access_token: env.FB_PAGE_TOKEN });
         const d = await graph(env, `/${env.IG_USER_ID}/media_publish`, { creation_id: c.id, access_token: env.FB_PAGE_TOKEN });
         remote = d.id || "";
       }
     } else if (p.platform === "linkedin") {
+      if (carouselSlides(p)) throw new Error("LinkedIn carousels go up by hand: press Slides PDF, start a LinkedIn post, add it as a document, paste the text, then press Mark as posted.");
       if (isMp4(p.image)) throw new Error("LinkedIn video posts go up by hand for now: press Video to download it, post it on the Shell Key page, then press Mark as posted.");
       remote = await postToLinkedIn(env, p);
     } else if (p.platform === "fbgroup") {

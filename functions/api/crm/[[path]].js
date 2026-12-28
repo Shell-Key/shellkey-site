@@ -25,7 +25,7 @@
 import { json, bad, readJson, clean, authed, lastEvents, logEvent } from "../../_lib.js";
 import { fullVerify, ensureCheckTable } from "../../_verify.js";
 import { blockTargets, ensureBlockTable } from "../../_spam.js";
-import { setupStatus, today, writeDailyPosts, publishPost, results, PLATFORMS, ensureArticleShares, publishArticleFacebook } from "../../_agent.js";
+import { setupStatus, today, writeDailyPosts, publishPost, carouselSlides, results, PLATFORMS, ensureArticleShares, publishArticleFacebook } from "../../_agent.js";
 import { writeWeeklyArticle, listArticles, ensureArticlesTable, notifyIndexNow } from "../../_articles.js";
 import { linkedinStatus, startUrl as linkedinStartUrl, setSetting } from "../../_linkedin.js";
 
@@ -176,7 +176,10 @@ export async function onRequest({ request, env, params }) {
   // ---------------------------------------------------------------- marketing agent
   if (route === "marketing" && request.method === "GET") {
     let posts = [], tables = true;
-    try { posts = (await db.prepare("SELECT * FROM posts WHERE day >= date('now','-60 days') ORDER BY day DESC, id ASC").all()).results; }
+    try {
+      posts = (await db.prepare("SELECT * FROM posts WHERE day >= date('now','-60 days') ORDER BY day DESC, id ASC").all()).results;
+      posts.forEach((p) => { const sl = carouselSlides(p); if (sl) { p.slides = sl; p.pdf = sl[0].replace(/-1\.jpg$/, ".pdf"); } });
+    }
     catch (e) { tables = false; }
     const li = await linkedinStatus(env);
     return json({ ok: true, setup: Object.assign(setupStatus(env), { tables, linkedin: li.connected, linkedin_app: li.app,

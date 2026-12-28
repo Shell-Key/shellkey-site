@@ -110,6 +110,8 @@ h3{font-size:15px;margin:18px 0 6px;color:var(--accent);text-transform:uppercase
 .hidden{display:none!important}
 .legend{font-size:12px;color:var(--text2);margin:6px 2px}
 /* marketing */
+.slides{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:10px}
+.slides img{flex:0 0 100%;width:100%;scroll-snap-align:start;border-radius:10px}
 .setup{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
 .chip{padding:5px 11px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid var(--stroke);color:var(--text2)}
 .chip.ok{background:rgba(74,222,128,.15);border-color:var(--green);color:var(--green)}
@@ -275,29 +277,32 @@ h3{font-size:15px;margin:18px 0 6px;color:var(--accent);text-transform:uppercase
         <span class="legend" id="mktInfo"></span>
       </div>
       <!-- ============================================================
-           SHELL KEY MARKETING — DAILY WORK QUEUE & ARTICLE SHORTCUT
-           PURPOSE:
-             Show articles immediately and show only posts needing action.
-           PSEUDOCODE:
-             1. Place article creation and sharing at the top.
-             2. Display draft/approved posts under "To post".
-             3. Hide posted/rejected posts unless the archive is opened.
-             4. Never delete completed posts: retain campaign tracking,
-                duplicate prevention, post history and reporting.
-           SAFE TO EDIT: Visible section titles and help text.
-           DO NOT CHANGE: IDs (postsWrap, artBtn, artWrap, showPostArchive)
-                          or status names used by the existing CRM API.
+           SHELL KEY MARKETING — READY TO POST
+           The main screen shows only what is ready to post now:
+             1. The current post (one set: Facebook, Instagram, LinkedIn, Group).
+             2. The next article.
+           Everything else (posted, rejected, older not-posted posts, all articles)
+           is in History, opened with the History button. Nothing is deleted.
+           A post that was not posted (and not rejected) comes back on the next
+           post day by itself (functions/_agent.js, writeDailyPosts).
+           DO NOT CHANGE: IDs postsWrap, artBtn, artWrap, histWrap, histPosts, histArticles.
            ============================================================ -->
-      <div class="dayhead" style="margin-top:20px"><h3>Articles — create &amp; share</h3><span class="legend">Create an article any time. Share live articles only after their links work on shellkey.company.</span></div>
-      <div class="toolbar"><button class="btn ghost" id="artBtn">Write an article now</button></div>
-      <div id="artWrap"></div>
-      <div class="dayhead" style="margin-top:28px"><h3>Marketing posts — to post</h3><span class="legend" id="postQueueCount">Posts needing your attention</span></div>
-      <div class="toolbar">
-        <label class="chip" for="showPostArchive" style="cursor:pointer"><input type="checkbox" id="showPostArchive" style="margin-right:7px;vertical-align:middle" /> Show posted / rejected archive</label>
-        <span class="legend">Completed posts are hidden, not deleted. Reuse Results for campaign performance.</span>
-      </div>
-      <div class="note" id="mktHelp">New posts come in Monday, Wednesday and Friday. Wednesday is video day. Only drafts and approved posts show here. Use <b>Approve &amp; Post</b> on connected platforms, or <b>Mark as posted</b> after posting manually. Completed or rejected posts remain saved in the archive for duplicate checks and campaign results.</div>
+      <div class="dayhead" style="margin-top:20px"><h3 id="readyTitle">Ready to post</h3><span class="legend" id="postQueueCount"></span></div>
       <div id="postsWrap"></div>
+      <div class="dayhead" style="margin-top:28px"><h3>Next article</h3><span class="legend" id="artCount"></span></div>
+      <div id="artWrap"></div>
+      <div class="toolbar" style="margin-top:28px">
+        <button class="btn ghost" id="histBtn">Show history (posted, rejected, all articles)</button>
+        <button class="btn ghost" id="artBtn">Write an article now</button>
+      </div>
+      <div id="histWrap" class="hidden">
+        <div class="dayhead"><h3>Post history</h3>
+          <select id="histFilter"><option value="posted">Posted</option><option value="rejected">Rejected</option><option value="waiting">Not posted (older)</option><option value="all">All</option></select></div>
+        <div id="histPosts"></div>
+        <div class="dayhead" style="margin-top:24px"><h3>All articles</h3></div>
+        <div id="histArticles"></div>
+        <h3 style="margin-top:24px">Article distribution results</h3><div id="articleDistResults"></div>
+      </div>
       <!-- ============ END DAILY WORK QUEUE & ARTICLE SHORTCUT ============ -->
     </section>
 
@@ -675,39 +680,58 @@ function loadMarketing(){
     var hasToday=POSTS.some(function(p){return p.day===d.today;});
     $("writeBtn").textContent=hasToday?"Get another post":"Get the next post";
     $("writeBtn").dataset.force=hasToday?"1":"";
-    var waiting=POSTS.filter(function(p){return p.status==="draft"||p.status==="approved";}).length;
-    $("mktInfo").textContent=waiting?waiting+" post"+(waiting>1?"s":"")+" waiting for you":"Nothing waiting";
+
     if(!st.tables){$("postsWrap").innerHTML='<div class="empty">The marketing tables are not in the database yet. Run the new part of schema.sql in the D1 console (step 1 in MARKETING-SETUP.md), then refresh.</div>';return;}
-    /* ==============================================================
-       SECTION: ACTIVE MARKETING QUEUE AND ARCHIVE FILTER
-       PURPOSE: Do not make the owner scroll through completed posts.
-       PSEUDOCODE:
-         - Draft/approved = active items requiring an action.
-         - Posted/rejected = completed items; retain in DB.
-         - Show completed items only when archive checkbox is checked.
-       SAFE TO EDIT: Text below; leave status values unchanged.
-       ============================================================= */
-    var activePosts=POSTS.filter(function(p){return p.status==="draft" || p.status==="approved";});
-    var archivedPosts=POSTS.filter(function(p){return p.status==="posted" || p.status==="rejected";});
-    var archiveOn=$("showPostArchive").checked;
-    $("postQueueCount").textContent=activePosts.length+" waiting · "+archivedPosts.length+" archived";
-    var visiblePosts=archiveOn?POSTS:activePosts;
-    if(!visiblePosts.length){
-      $("postsWrap").innerHTML='<div class="empty">'+(POSTS.length?'You are caught up. All completed posts are safely saved. Use Show posted / rejected archive to review them.':'No posts yet. Press Get the next post to make the first set.')+'</div>';
-      return;
+    /* READY TO POST: only the newest set of posts still waiting (draft or approved).
+       Older waiting posts, posted and rejected posts go to History. */
+    var active=POSTS.filter(function(p){return p.status==="draft"||p.status==="approved";});
+    var curDay=active.reduce(function(m,p){return p.day>m?p.day:m;},"");
+    var curAngle=(active.filter(function(p){return p.day===curDay;}).sort(function(x,y){return y.id-x.id;})[0]||{}).angle;
+    var current=active.filter(function(p){return p.day===curDay&&p.angle===curAngle;});
+    var postedToday=POSTS.filter(function(p){return p.day===d.today&&p.status==="posted";});
+    $("postQueueCount").textContent=current.length?dayName(curDay)+(curDay<d.today?" · not posted yet, carried over":""):"";
+    if(!current.length){
+      $("postsWrap").innerHTML='<div class="empty">'+(postedToday.length?"Today's post is done. ✓ ":"Nothing waiting to post. ")+'The next post comes '+esc(dayName(nextPostDay(d.today,!!postedToday.length||POSTS.some(function(p){return p.day===d.today;}))))+'.</div>';
+    }else{
+      var lbl=current[0].item_label||"";
+      $("postsWrap").innerHTML='<div class="note" style="margin:0 0 10px">'+esc(lbl)+' · '+(current[0].slides?"carousel":isVideo(current[0].image)?"video":"picture")+'. Press <b>Approve &amp; Post</b> on each one, or <b>Reject</b>. Facebook Group and LinkedIn go up by hand, then press <b>Mark as posted</b>.</div><div class="pgrid">'+current.map(postCard).join("")+'</div>';
     }
-    var days={};visiblePosts.forEach(function(p){(days[p.day]=days[p.day]||[]).push(p);});
-    var html="";
-    Object.keys(days).sort().reverse().forEach(function(day){
-      var list=days[day];
-      html+='<div class="dayhead"><h3>'+esc(new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"}))+'</h3><span class="legend">'+esc(list.map(function(p){return p.item_label||"";}).filter(function(v,i,a){return v&&a.indexOf(v)===i;}).join(" · "))+'</span></div><div class="pgrid">';
-      list.forEach(function(p){html+=postCard(p);});
-      html+='</div>';
-    });
-    $("postsWrap").innerHTML=html;
-    $("postsWrap").querySelectorAll("[data-act]").forEach(function(b){b.onclick=function(){postAction(+b.dataset.id,b.dataset.act,b);};});
+    $("mktInfo").textContent=current.length?"1 post ready ("+current.length+" places)":"Nothing waiting";
+    renderHistory();
+    bindPostButtons($("postsWrap"));
   });
 }
+function dayName(day){return new Date(day+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"});}
+/* Mon, Wed, Fri, skipping Christmas and New Year's Day (same rule as functions/_library.js) */
+function nextPostDay(today,skipToday){
+  var t=new Date(today+"T12:00:00");if(skipToday)t.setDate(t.getDate()+1);
+  for(var i=0;i<10;i++){var md=("0"+(t.getMonth()+1)).slice(-2)+"-"+("0"+t.getDate()).slice(-2);
+    if([1,3,5].indexOf(t.getDay())>=0&&md!=="12-25"&&md!=="01-01")return t.toISOString().slice(0,10);t.setDate(t.getDate()+1);}
+  return today;
+}
+function renderHistory(){
+  if($("histWrap").classList.contains("hidden"))return;
+  var f=$("histFilter").value;
+  var shown=document.querySelectorAll("#postsWrap .pcard").length?Array.prototype.map.call(document.querySelectorAll("#postsWrap [data-id]"),function(b){return +b.dataset.id;}):[];
+  var list=POSTS.filter(function(p){
+    if(shown.indexOf(p.id)>=0)return false;
+    if(f==="all")return true;if(f==="waiting")return p.status==="draft"||p.status==="approved";return p.status===f;});
+  if(!list.length){$("histPosts").innerHTML='<div class="empty">Nothing here.</div>';return;}
+  var days={};list.forEach(function(p){(days[p.day]=days[p.day]||[]).push(p);});
+  var html="";
+  Object.keys(days).sort().reverse().forEach(function(day){
+    html+='<div class="dayhead"><h3>'+esc(dayName(day))+'</h3><span class="legend">'+esc(days[day].map(function(p){return p.item_label||"";}).filter(function(v,i,a){return v&&a.indexOf(v)===i;}).join(" · "))+'</span></div><div class="pgrid">'+days[day].map(postCard).join("")+'</div>';
+  });
+  $("histPosts").innerHTML=html;bindPostButtons($("histPosts"));
+}
+function bindPostButtons(root){
+  root.querySelectorAll("[data-act]").forEach(function(b){b.onclick=function(){postAction(+b.dataset.id,b.dataset.act,b);};});
+}
+$("histBtn").onclick=function(){var h=$("histWrap");h.classList.toggle("hidden");
+  $("histBtn").textContent=h.classList.contains("hidden")?"Show history (posted, rejected, all articles)":"Hide history";
+  if(!h.classList.contains("hidden")){renderHistory();loadArticles();}};
+$("histFilter").onchange=renderHistory;
+
 function isVideo(u){return /\.mp4(\?|$)/i.test(u||"");}   // LinkedIn video days use the day's YouTube Short
 function postCard(p){
   var auto=!!SETUP[p.platform];  // only offer Approve & Post where that platform is connected
@@ -717,9 +741,10 @@ function postCard(p){
     if(auto)b+='<button class="btn sm" data-act="publish" data-id="'+p.id+'">Approve &amp; Post</button>';
     if(p.platform==="fbgroup")b+='<button class="btn sm" data-act="copygroup" data-id="'+p.id+'">Copy &amp; open Group</button>';
     else b+='<button class="btn sm ghost" data-act="copy" data-id="'+p.id+'">Copy</button>';
-    if(p.platform==="linkedin"&&!isArticlePreview()&&linkedFile(p.image))b+='<button class="btn sm" data-act="li-file" data-id="'+p.id+'">Copy post + get '+(isVideo(p.image)?"video":"image")+' &amp; open LinkedIn</button>';
+    if(p.platform==="linkedin"&&!isArticlePreview()&&(p.pdf||linkedFile(p.image)))b+='<button class="btn sm" data-act="li-file" data-id="'+p.id+'">Copy post + get '+(p.pdf?"slides PDF":isVideo(p.image)?"video":"image")+' &amp; open LinkedIn</button>';
     if(p.platform==="linkedin"&&!auto)b+='<a class="btn sm ghost" href="https://www.linkedin.com/company/shell-key/" target="_blank" rel="noopener" style="text-decoration:none">Open LinkedIn</a>';
-    b+='<a class="btn sm ghost" href="'+esc(p.image)+'" download target="_blank" rel="noopener" style="text-decoration:none">'+(isVideo(p.image)?"Video":"Image")+'</a>';
+    if(p.pdf)b+='<a class="btn sm ghost" href="'+esc(p.pdf)+'" download target="_blank" rel="noopener" style="text-decoration:none">Slides PDF</a>';
+    else b+='<a class="btn sm ghost" href="'+esc(p.image)+'" download target="_blank" rel="noopener" style="text-decoration:none">'+(isVideo(p.image)?"Video":"Image")+'</a>';
     b+='<button class="btn sm ghost" data-act="save" data-id="'+p.id+'">Save edits</button>';
     b+='<button class="btn sm ghost" data-act="posted" data-id="'+p.id+'">Mark as posted</button>';
     b+='<button class="btn sm ghost" data-act="reject" data-id="'+p.id+'">Reject</button>';
@@ -729,8 +754,9 @@ function postCard(p){
     b+='<button class="btn sm ghost" data-act="copy" data-id="'+p.id+'">Copy</button>';
   }
   return'<div class="pcard st-'+esc(p.status)+'">'
-    +'<div class="top"><span class="plat '+esc(p.platform)+'">'+esc(PLAT_NAME[p.platform]||p.platform)+'</span><span class="pill p-'+esc(p.status)+'">'+esc(p.status)+'</span><span class="meta">'+esc((p.angle||"").replace(/^lib:.*/,isVideo(p.image)?"video":"picture"))+' · '+esc(p.campaign||"")+'</span></div>'
-    +(isVideo(p.image)?'<video src="'+esc(p.image)+'" controls muted playsinline preload="metadata"></video>':'<img src="'+esc(p.image)+'" alt="" loading="lazy" />')
+    +'<div class="top"><span class="plat '+esc(p.platform)+'">'+esc(PLAT_NAME[p.platform]||p.platform)+'</span><span class="pill p-'+esc(p.status)+'">'+esc(p.status)+'</span><span class="meta">'+esc((p.angle||"").replace(/^lib:.*/,p.slides?"carousel":isVideo(p.image)?"video":"picture"))+' · '+esc(p.campaign||"")+'</span></div>'
+    +(p.slides?'<div class="slides">'+p.slides.map(function(u,i){return '<img src="'+esc(u)+'" alt="Slide '+(i+1)+'" loading="lazy" />';}).join("")+'</div><div class="meta">'+p.slides.length+' slides · swipe to see them all</div>'
+      :isVideo(p.image)?'<video src="'+esc(p.image)+'" controls muted playsinline preload="metadata"></video>':'<img src="'+esc(p.image)+'" alt="" loading="lazy" />')
     +'<textarea id="pt'+p.id+'"'+(done||rej?" readonly":"")+'>'+esc(p.body)+'</textarea>'
     +(p.error?'<div class="err">'+esc(p.error)+'</div>':'')
     +(done?'<div class="meta">Posted '+esc(fmtDate(p.posted_at))+(p.remote_id?" · id "+esc(p.remote_id):"")+'</div>':'')
@@ -741,7 +767,7 @@ function postAction(id,act,btn){
   var busy=function(on){btn.disabled=on;if(on){btn.dataset.l=btn.textContent;btn.textContent="Working…";}else if(btn.dataset.l)btn.textContent=btn.dataset.l;};
   if(act==="li-file"){
     var post=POSTS.find(function(p){return +p.id===id&&p.platform==="linkedin";});
-    if(post)prepareLinkedIn(text,post.image);
+    if(post)prepareLinkedIn(text,post.pdf||post.image);
     return;
   }
   if(act==="copygroup"){   // open the Group first (pop-up blockers allow it on a click), then copy
@@ -777,8 +803,6 @@ $("writeBtn").onclick=function(){
     .catch(function(){b.disabled=false;loadMarketing();});
 };
 $("mktRefresh").onclick=loadMarketing;
-/* Toggle the archived view without deleting or rewriting post records. */
-$("showPostArchive").onchange=loadMarketing;
 
 /* ---------- weekly articles ---------- */
 /* =======================================================================
@@ -873,7 +897,7 @@ function linkedFile(raw){
   if(!raw)return "";
   try{
     var u=new URL(raw,location.origin);
-    if(u.protocol!=="https:" || !/\.(jpe?g|png|webp|mp4)$/i.test(u.pathname))return "";
+    if(u.protocol!=="https:" || !/\.(jpe?g|png|webp|mp4|pdf)$/i.test(u.pathname))return "";
     if(u.hostname==="shellkey.company")return location.origin+u.pathname+u.search;
     return u.href;
   }catch(e){return "";}
@@ -913,12 +937,18 @@ function loadArticleDistributionResults(){
       '<p class="legend">Measured from tracked website links, not social-platform impressions. Favor channels producing qualified leads; keep testing others.</p>';
   }).catch(function(){box.innerHTML='<span class="legend">Article tracking report not available yet. Ensure the updated CRM API is deployed.</span>';});
 }
+function artQ(sel){return Array.prototype.slice.call($("artWrap").querySelectorAll(sel)).concat(Array.prototype.slice.call($("histArticles").querySelectorAll(sel)));}
 function loadArticles(){
   return api("articles").then(function(d){
     var list=(d&&d.articles)||[];
     if(!list.length){$("artWrap").innerHTML='<div class="empty">No articles yet. Press <b>Write an article now</b> to make one.</div>';loadArticleDistributionResults();return;}
-    var visible=list.filter(function(a){return a.status==="published";});
-    $("artWrap").innerHTML='<div class="pgrid">'+list.map(function(a){
+    /* NEXT ARTICLE: the newest draft (needs Publish) or the newest live article not yet posted to Facebook.
+       Every other article is listed under History. */
+    var next=list.filter(function(a){return a.status==="draft"||(a.status==="published"&&!a.facebook_status);})
+      .sort(function(x,y){return String(y.created_at).localeCompare(String(x.created_at));})[0]||null;
+    var others=list.filter(function(a){return a!==next;});
+    $("artCount").textContent=next?(next.status==="draft"?"Draft: read it, then press Publish":"Live: share it"):"";
+    var artCard=function(a){
       var on=a.status==="published", draft=a.status==="draft";
       /* DRAFT ARTICLES: daily articles arrive as drafts; read them here and press Publish. */
       var draftText="";
@@ -937,11 +967,13 @@ function loadArticles(){
           +(!isArticlePreview()?'<div class="row"><button class="btn sm" data-art-action="facebook" data-id="'+a.id+'"'+(a.facebook_status?' disabled':'')+'>'+(a.facebook_status==="posted"?"Facebook posted":a.facebook_status?"Facebook: review required":"Approve &amp; Post to Facebook")+'</button></div>':'')
           +'<span class="legend">'+(isArticlePreview()?'TEST ONLY: This article is in the Preview database, not shellkey.company. Public sharing is disabled until it is published in production.':'This opens the Shell Key company page when available; paste the copied caption in its post editor. It does not publish automatically.')+'</span></div>':'')
         +'</div>';
-    }).join('')+'</div>'+'<h3 style="margin-top:24px">Article distribution results</h3><div id="articleDistResults"></div>';
-    $("artWrap").querySelectorAll("[data-art]").forEach(function(b){b.onclick=function(){
+    };
+    $("artWrap").innerHTML=next?'<div class="pgrid">'+artCard(next)+'</div>':'<div class="empty">No article waiting. A new one comes on the next post day, or press <b>Write an article now</b>.</div>';
+    $("histArticles").innerHTML=others.length?'<div class="pgrid">'+others.map(artCard).join('')+'</div>':'<div class="empty">No other articles.</div>';
+    artQ("[data-art]").forEach(function(b){b.onclick=function(){
       api("article/"+b.dataset.art,{method:"PATCH",body:{status:b.dataset.st}}).then(loadArticles);
     };});
-    $("artWrap").querySelectorAll("[data-li-panel]").forEach(function(panel){
+    artQ("[data-li-panel]").forEach(function(panel){
       var card=panel.closest(".article-share"),channel=card.querySelector(".article-channel");
       var button=card.querySelector('[data-art-action="share"]'),choice=panel.querySelector("select"),link=panel.querySelector("a");
       function refresh(){
@@ -954,7 +986,7 @@ function loadArticles(){
       channel.onchange=refresh;if(choice)choice.onchange=refresh;refresh();
     });
     var byId={};list.forEach(function(a){byId[a.id]=a;});
-    $("artWrap").querySelectorAll("[data-art-action]").forEach(function(b){b.onclick=function(){
+    artQ("[data-art-action]").forEach(function(b){b.onclick=function(){
       var a=byId[b.dataset.id], sel=$("art-channel-"+a.id),channel=sel.value;
       if(b.dataset.artAction==="facebook"){if(isArticlePreview())return;var caption=window.prompt("Review and edit the Facebook caption. OK approves publication to the Shell Key Page.",(a.title||"Shell Key article")+"\n"+(a.description||a.item_label||"")+"\nRead the article:");if(caption===null||!caption.trim())return;b.disabled=true;api("article/"+a.id+"/facebook",{method:"POST",body:{approved:true,caption:caption}}).then(function(r){if(!r.ok)throw new Error(r.error||"Posting not confirmed");toast(r.already?"Already posted":"Facebook article posted");loadArticles();}).catch(function(e){alert(e.message||"Posting not confirmed");b.disabled=false;});return;}
       if(b.dataset.artAction==="url"){
