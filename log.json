@@ -1183,6 +1183,13 @@
    ],
    "mode": "testing",
    "ranked": false
+  },
+  "2026-12-29": {
+   "slots": [
+    6
+   ],
+   "mode": "testing",
+   "ranked": false
   }
  }
 }
