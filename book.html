@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- ==============================================================
+  BOOKING PAGE (public). Works for any business: the name, logo, hours
+  and topics all come from the Setup tab on team.html.
+  PSEUDOCODE: get open times -> pick a day -> pick a time -> fill in name
+  and phone -> book it -> offer a calendar file. ?c=... opens the cancel view.
+============================================================== -->
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Schedule a call</title><meta name="description" content="Pick a time that works for you and we will call you." />
+<link rel="icon" href="keyw.ico" />
+<style>
+:root{--accent:#7CFF00;--ink:#06210b}
+*{box-sizing:border-box} html{background:#050a16}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(45,140,255,.20),transparent 70%),linear-gradient(180deg,#07142a,#050a16);background-attachment:fixed}
+a{color:var(--accent)} .hidden{display:none!important}
+.btn{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 88%,#fff),var(--accent));color:var(--ink);border:0;border-radius:12px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.g{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)} .btn:disabled{opacity:.6}
+:focus-visible{outline:2px solid #6db5ff;outline-offset:2px}
+input,select,textarea{width:100%;background:#081a35;color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:10px;padding:11px 12px;font:inherit;margin-top:4px;color-scheme:dark}
+label{display:block;font-weight:600}
+.wrap{width:min(100% - 32px,900px);margin:0 auto;padding:22px 0 60px} .logo{height:74px;max-width:70vw;display:block;object-fit:contain;object-position:left}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.15;margin:22px 0 6px;text-wrap:balance} h2{font-size:19px;margin:26px 0 10px}
+.days{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px} .days button{flex:none;width:78px;padding:10px 4px;text-align:center;line-height:1.25} .days b{display:block;font-size:22px}
+.times{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px} .pick{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.24);border-radius:12px;color:#fff;font:inherit;font-weight:600;padding:12px;cursor:pointer} .pick.on{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+form{display:grid;grid-template-columns:1fr 1fr;gap:14px} form .w{grid-column:1/-1} .trap{position:absolute;left:-9999px}
+#msg{font-weight:600;min-height:24px} @media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}}
+</style></head>
+<body><div class="wrap">
+<a id="home" href="/"><img class="logo" id="logo" alt="" /></a>
+<h1 id="h"></h1><p id="sub"></p>
+<div id="book" class="hidden">
+  <h2>Pick a day</h2><div class="days" id="days"></div>
+  <h2>Pick a time</h2><div class="times" id="times"></div>
+  <form id="form" class="hidden"><h2 class="w" id="chosen" style="margin-bottom:0"></h2>
+    <label>Your name<input name="name" autocomplete="name" required maxlength="120" /></label><label>Phone we should call<input name="phone" type="tel" autocomplete="tel" required maxlength="40" /></label>
+    <label>Email<input name="email" type="email" autocomplete="email" required maxlength="160" /></label><label>Company<input name="company" autocomplete="organization" maxlength="160" /></label>
+    <label class="w">What is it about?<select name="topic" id="topic"></select></label><label class="w">Anything we should know first?<textarea name="message" rows="3" maxlength="2000"></textarea></label>
+    <div class="trap" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+    <div class="w"><button class="btn" id="go">Book this call</button></div></form>
+</div>
+<p id="msg" role="alert"></p><div id="done"></div>
+</div>
+<script>
+(function(){"use strict";
+var $=function(i){return document.getElementById(i);},esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return"&#"+c.charCodeAt(0)+";";});},D,byDay={},cur="",slot="",tz;
+var c=new URLSearchParams(location.search).get("c");
+var F=function(o){return function(t){return new Intl.DateTimeFormat("en-US",Object.assign({timeZone:tz},o)).format(new Date(t));};};
+function send(b){return fetch("/api/book",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)}).then(function(r){return r.json();});}
+function brand(b){$("logo").src=b.logo;$("logo").alt=b.name;document.documentElement.style.setProperty("--accent",b.accent);tz=b.timezone;}
+fetch("/api/book"+(c?"?c="+encodeURIComponent(c):""),{cache:"no-store"}).then(function(r){return r.json();}).then(function(d){
+  if(!d.ok){$("h").textContent=c?"Booking not found":"Booking is not available right now";$("msg").textContent=d.error;return;}
+  D=d;brand(d.business);if(c)return cancelView(d);
+  document.title=d.title+" | "+d.business.name;$("h").textContent=d.title;$("sub").textContent=d.minutes+" minutes, by phone. "+d.business.owner_first+" calls you. Times are "+F({timeZoneName:"long"})(Date.now()).split(", ").pop()+".";
+  $("topic").innerHTML=d.topics.map(function(t){return"<option>"+esc(t)+"</option>";}).join("");setSlots();$("book").classList.remove("hidden");
+}).catch(function(){$("h").textContent="Something went wrong";$("msg").textContent="Please refresh the page or call us.";});
+function setSlots(){byDay={};D.slots.forEach(function(t){var k=F({year:"numeric",month:"2-digit",day:"2-digit"})(t);(byDay[k]=byDay[k]||[]).push(t);});cur=byDay[cur]?cur:Object.keys(byDay)[0]||"";draw();if(!cur)$("times").innerHTML="No open times right now. Please call "+esc(D.business.phone)+".";}
+function draw(){
+  $("days").innerHTML=Object.keys(byDay).map(function(k){var t=byDay[k][0];return'<button class="pick '+(k===cur?"on":"")+'" data-d="'+k+'">'+F({weekday:"short"})(t)+"<b>"+F({day:"numeric"})(t)+"</b>"+F({month:"short"})(t)+"</button>";}).join("");
+  $("times").innerHTML=(byDay[cur]||[]).map(function(t){return'<button class="pick '+(t===slot?"on":"")+'" data-t="'+t+'">'+F({hour:"numeric",minute:"2-digit"})(t)+"</button>";}).join("");
+  $("days").querySelectorAll("button").forEach(function(b){b.onclick=function(){cur=b.dataset.d;slot="";$("form").classList.add("hidden");var x=$("days").scrollLeft;draw();$("days").scrollLeft=x;};});
+  $("times").querySelectorAll("button").forEach(function(b){b.onclick=function(){slot=b.dataset.t;var x=$("days").scrollLeft;draw();$("days").scrollLeft=x;$("chosen").textContent=F({weekday:"long",month:"long",day:"numeric",hour:"numeric",minute:"2-digit"})(slot);$("form").classList.remove("hidden");$("form").scrollIntoView({behavior:"smooth",block:"nearest"});};});}
+$("form").onsubmit=function(e){e.preventDefault();var b={start:slot};new FormData(this).forEach(function(v,k){b[k]=v;});try{b.sid=localStorage.getItem("sk_sid")||"";}catch(x){}
+  $("go").disabled=true;$("msg").textContent="";send(b).then(function(r){$("go").disabled=false;
+    if(!r.ok){$("msg").textContent=r.error;if(/taken/.test(r.error))fetch("/api/book",{cache:"no-store"}).then(function(x){return x.json();}).then(function(d){D=d;slot="";$("form").classList.add("hidden");setSlots();});return;}
+    $("book").classList.add("hidden");$("h").textContent="You are booked";$("sub").textContent=r.when+". "+D.business.owner_first+" will call you at "+b.phone+".";
+    $("done").innerHTML='<button class="btn" id="ics">Add to my calendar</button>'+(r.cancel?' <a class="btn g" href="'+esc(r.cancel)+'">Cancel this call</a>':"");
+    $("ics").onclick=function(){var z=function(t){return new Date(t).toISOString().replace(/[-:]|\.\d+/g,"");},s=Date.parse(r.start||slot),t=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Booking//EN","BEGIN:VEVENT","UID:"+s+"@booking","DTSTAMP:"+z(Date.now()),"DTSTART:"+z(s),"DTEND:"+z(s+(r.minutes||30)*60000),"SUMMARY:Call with "+D.business.name,"DESCRIPTION:"+D.business.owner_first+" will call you. "+D.business.phone,"END:VEVENT","END:VCALENDAR"].join("\r\n"),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/calendar"}));a.download="call.ics";a.click();};
+    window.scrollTo(0,0);}).catch(function(){$("go").disabled=false;$("msg").textContent="That did not go through. Please try again.";});};
+function cancelView(d){var b=d.booking;$("h").textContent=b.status==="canceled"?"This call is canceled":b.past?"This call has passed":"Your call";$("sub").textContent=b.when;
+  if(b.status==="booked"&&!b.past){$("done").innerHTML='<button class="btn g" id="cx">Cancel this call</button>';$("cx").onclick=function(){if(!confirm("Cancel this call?"))return;this.disabled=true;send({cancel:c}).then(function(r){if(!r.ok){$("msg").textContent=r.error;return;}$("h").textContent="This call is canceled";$("done").innerHTML='<a class="btn" href="book.html">Pick another time</a>';});};}
+  else $("done").innerHTML='<a class="btn" href="book.html">Pick another time</a>';}
+})();
+</script>
+<script src="assets/site.js" defer></script></body></html>

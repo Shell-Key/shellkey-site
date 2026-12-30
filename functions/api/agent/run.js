@@ -5,6 +5,7 @@
 import { json, bad, readJson, authed, logEvent } from "../../_lib.js";
 import { writeDailyPosts, today } from "../../_agent.js";
 import { isPostDay } from "../../_library.js";
+import { runTeam } from "../../_team.js";
 import { writeWeeklyArticle, retryIndexNow } from "../../_articles.js";
 
 function agentKeyOk(request, env) {
@@ -16,6 +17,12 @@ function agentKeyOk(request, env) {
 export async function onRequestPost({ request, env }) {
   if (!authed(request, env) && !agentKeyOk(request, env)) return bad("Unauthorized", 401);
   const b = (await readJson(request)) || {};
+  // The rest of the team (functions/_team.js): only the morning timer starts it here.
+  // From the Team screen it has its own Run button.
+  const team = async () => {
+    if (!agentKeyOk(request, env)) return null;
+    try { return (await runTeam(env)).report; } catch (e) { await logEvent(env, "team_run", false, String(e.message || e)); return { error: String(e.message || e) }; }
+  };
   try {
     const indexing = await retryIndexNow(env, request);
     // The timer still runs every morning (articles need it), but social posts only go out
@@ -28,9 +35,10 @@ export async function onRequestPost({ request, env }) {
     const who = agentKeyOk(request, env) ? "Timer" : "CRM button";
     await logEvent(env, "morning_run", true, posts.off ? `${who}: no social post today (posts go out Mon, Wed, Fri)` : posts.skipped ? `${who}: today's posts were already written`
       : `${who}: wrote ${(posts.created || []).length} posts about ${posts.product}`);
-    return json({ ...posts, article, indexing });
+    return json({ ...posts, article, indexing, team: await team() });
   } catch (e) {
     await logEvent(env, "morning_run", false, "Failed: " + String(e.message || e));
+    await team();   // a post problem never stops follow-ups, invoices or the brief
     return bad(String(e.message || e), 500);
   }
 }

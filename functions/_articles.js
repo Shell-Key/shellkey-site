@@ -8,6 +8,7 @@
 // Rules: plain English, real job language, no invented customers, numbers, savings figures,
 // testimonials or deadlines. Savings are explained (what takes hours today, what replaces it),
 // never promised as percentages.
+import { approvedTopics } from "./_team.js";
 import { CATALOG } from "./_catalog.js";
 import { ELI_SERVICE } from "./_services.js";
 const ARTICLE_OFFERS = [ELI_SERVICE, ...CATALOG];
@@ -134,7 +135,8 @@ export async function writeWeeklyArticle(env, { force = false, slug = "", reques
   // Field-topic day (Tue-Fri, or a forced run on those days): pick the topic used least recently.
   const findOffer = (s) => ARTICLE_OFFERS.find((p) => p.slug === s) || (s === "project-controls-specialist" ? ELI_SERVICE : null);
   let topic = null;
-  const topics = (BRAND.article_topics || []).filter((t) => t && t.topic && findOffer(t.item) && !(BRAND.never || []).includes(t.item));
+  // Topics Kirby approved on the Team screen go into the same rotation (new ones have never been used, so they come up first)
+  const topics = [...(await approvedTopics(db)), ...(BRAND.article_topics || [])].filter((t) => t && t.topic && findOffer(t.item) && !(BRAND.never || []).includes(t.item));
   if (!slug && last.eli && weekday !== PRODUCT_DAY && topics.length) {
     const used = {};
     ((await db.prepare("SELECT item_label, MAX(created_at) d FROM articles GROUP BY item_label").all()).results || []).forEach((r) => { used[r.item_label] = r.d; });

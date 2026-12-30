@@ -1,6 +1,8 @@
 User-agent: *
 Allow: /
 Disallow: /crm.html
+Disallow: /team.html
+Disallow: /doc.html
 Disallow: /api/
 
 Sitemap: https://shellkey.company/sitemap.xml

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- ==============================================================
+  QUOTE / INVOICE PAGE (private link the client gets).
+  White paper look so it prints clean. The name, logo and payment link
+  come from the Setup tab on team.html.
+  PSEUDOCODE: read ?t=TOKEN -> show it -> quote: accept box, invoice: pay button.
+============================================================== -->
+<head>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Document</title><meta name="robots" content="noindex, nofollow" /><meta name="referrer" content="no-referrer" /><link rel="icon" href="keyw.ico" />
+<style>
+:root{--accent:#7CFF00;--ink:#06210b}
+*{box-sizing:border-box} html{background:#050a16}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(45,140,255,.20),transparent 70%),linear-gradient(180deg,#07142a,#050a16);background-attachment:fixed}
+a{color:var(--accent)} .hidden{display:none!important}
+.btn{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 88%,#fff),var(--accent));color:var(--ink);border:0;border-radius:12px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.g{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)} .btn:disabled{opacity:.6}
+:focus-visible{outline:2px solid #6db5ff;outline-offset:2px}
+input,select,textarea{width:100%;background:#081a35;color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:10px;padding:11px 12px;font:inherit;margin-top:4px;color-scheme:dark}
+label{display:block;font-weight:600}
+.page{width:min(100% - 28px,820px);margin:24px auto 60px} .paper{background:#fff;color:#0b1a33;border-radius:18px;overflow:hidden}
+.top{background:#07142a;color:#fff;padding:22px 30px;display:flex;align-items:center;gap:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact} .top img{height:70px;max-width:45%;object-fit:contain;object-position:left} .top div{margin-left:auto;text-align:right} .top b{display:block;font-size:24px;line-height:1.2}
+.in{padding:26px 30px} .meta{display:grid;grid-template-columns:1fr 1fr;gap:20px} .meta p{margin:4px 0;white-space:pre-line} h2{font-size:15px;margin:0} h1{font-size:24px;margin:22px 0 10px}
+table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:11px 6px;border-bottom:1px solid #ccd6e6;vertical-align:top} .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums} .sum td{border:0;padding:6px} .sum tr:last-child td{font-size:22px;font-weight:800;border-top:2px solid #0b1a33;padding-top:12px}
+.note{white-space:pre-line;margin-top:20px} .stamp{display:inline-block;border-radius:99px;padding:4px 14px;font-weight:700;background:#c9f7d8;color:#04401b} .stamp.bad{background:#ffd9d9;color:#6b0000}
+.act{margin-top:16px;padding:20px 24px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:18px} .act form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap} .act label{flex:1;min-width:220px}
+@media(max-width:560px){.top,.in{padding:18px}.top img{height:48px}.top b{font-size:19px}.meta{grid-template-columns:1fr}}
+@media print{body{background:#fff}.act{display:none}.page{width:100%;margin:0}.paper{border-radius:0}}
+</style></head>
+<body><div class="page" id="page"></div>
+<script>
+(function(){"use strict";
+var t=new URLSearchParams(location.search).get("t")||"",P=document.getElementById("page"),esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return"&#"+c.charCodeAt(0)+";";});};
+var usd=function(n){return"$"+Number(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});},day=function(d){return new Date(d.slice(0,10)+"T12:00:00Z").toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"});};
+function load(){return fetch("/api/doc?t="+encodeURIComponent(t),{cache:"no-store"}).then(function(r){return r.json();}).then(function(x){
+  if(!x.ok){P.innerHTML='<div class="act"><h1>'+esc(x.error)+'</h1></div>';return;}
+  var d=x.doc,b=x.business,q=d.type==="quote",w=q?"Quote":"Invoice";document.title=w+" "+d.number+" from "+b.name;document.documentElement.style.setProperty("--accent",b.accent);
+  P.innerHTML='<div class="paper"><div class="top"><img src="'+esc(b.logo)+'" alt="'+esc(b.name)+'" /><div><b>'+w+'</b>'+esc(d.number)+'</div></div><div class="in"><div class="meta"><div><h2>For</h2><p>'+esc([d.client,d.contact!==d.client?d.contact:"",d.address].filter(Boolean).join("\n"))+'</p></div><div><h2>From</h2><p>'+esc([b.name,b.mailing_address||b.place,b.phone,b.email].filter(Boolean).join("\n"))+'</p></div><div><h2>Date</h2><p>'+day(d.doc_day)+'</p></div><div><h2>'+(q?"Good until":"Due")+'</h2><p>'+day(d.due_day)+'</p></div></div>'
+   +(d.status==="accepted"?'<p><span class="stamp">Accepted by '+esc(d.accepted_by)+", "+day(d.accepted_at)+'</span></p>':d.status==="paid"?'<p><span class="stamp">Paid '+day(d.paid_day)+'</span></p>':x.expired?'<p><span class="stamp bad">This quote has run out</span></p>':x.late?'<p><span class="stamp bad">Past due</span></p>':"")
+   +(d.title?'<h1>'+esc(d.title)+'</h1>':"<br>")+'<table><thead><tr><th>Service</th><th class="r">Qty</th><th class="r">Amount</th></tr></thead><tbody>'+d.lines.map(function(l){return'<tr><td>'+esc(l.what)+'<br>'+usd(l.price)+' per '+esc((l.unit||"each")==="each"?"item":l.unit)+'</td><td class="r">'+l.qty+'</td><td class="r">'+usd(Math.round(l.qty*l.price*100)/100)+'</td></tr>';}).join("")+'</tbody></table><table class="sum" style="margin-top:8px"><tbody>'+(d.tax?'<tr><td>Subtotal</td><td class="r">'+usd(d.subtotal)+'</td></tr><tr><td>Tax ('+d.tax_rate+'%)</td><td class="r">'+usd(d.tax)+'</td></tr>':"")+'<tr><td>Total</td><td class="r">'+usd(d.total)+'</td></tr></tbody></table>'
+   +(d.notes?'<p class="note">'+esc(d.notes)+'</p>':"")+(x.terms?'<p class="note"><b>Terms</b>\n'+esc(x.terms)+'</p>':"")+(x.pay_other&&d.status!=="paid"?'<p class="note"><b>Other ways to pay</b>\n'+esc(x.pay_other)+'</p>':"")+'</div></div>'
+   +'<div class="act">'+(q&&d.status==="sent"&&!x.expired?'<form id="f"><label>Type your full name to accept this quote and its terms<input id="n" autocomplete="name" required minlength="3" maxlength="120" /></label><button class="btn">Accept quote</button></form><p id="m" role="alert"></p>':"")+(x.pay?'<a class="btn" href="'+esc(x.pay)+'" rel="noreferrer">Pay '+usd(d.total)+'</a> ':"")+'<button class="btn g" id="pr">Print or save as PDF</button><p style="margin-bottom:0">Questions? Call <a href="tel:'+esc(b.phone)+'">'+esc(b.phone)+'</a></p></div>';
+  document.getElementById("pr").onclick=function(){window.print();};var f=document.getElementById("f");
+  if(f)f.onsubmit=function(e){e.preventDefault();var k=f.querySelector("button");k.disabled=true;fetch("/api/doc",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({t:t,name:document.getElementById("n").value})}).then(function(r){return r.json();}).then(function(r){if(!r.ok)throw new Error(r.error);return load();}).then(function(){window.scrollTo(0,0);}).catch(function(e){k.disabled=false;document.getElementById("m").textContent=e.message;});};
+});}
+load().catch(function(){P.innerHTML='<div class="act"><h1>This page could not load. Please try again.</h1></div>';});
+})();
+</script></body></html>
