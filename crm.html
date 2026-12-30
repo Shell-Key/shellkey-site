@@ -760,6 +760,7 @@ function postCard(p){
     +'<textarea id="pt'+p.id+'"'+(done||rej?" readonly":"")+'>'+esc(p.body)+'</textarea>'
     +(p.error?'<div class="err">'+esc(p.error)+'</div>':'')
     +(done?'<div class="meta">Posted '+esc(fmtDate(p.posted_at))+(p.remote_id?" · id "+esc(p.remote_id):"")+'</div>':'')
+    +(p.platform==="linkedin"&&!done&&!rej?'<div class="legend">In LinkedIn, add the '+(p.pdf?"slides PDF":isVideo(p.image)?"video":"picture")+' first, then paste the text. If you paste first, LinkedIn puts up a link picture and leaves yours out.</div>':'')
     +'<div class="row" style="margin:0">'+b+'</div></div>';
 }
 function postAction(id,act,btn){
@@ -778,7 +779,8 @@ function postAction(id,act,btn){
     return;
   }
   if(act==="copy"){
-    var done=function(){toast("Copied. Paste it on "+(PLAT_NAME[(POSTS.find(function(p){return p.id===id;})||{}).platform]||"the site"));};
+    var cp=POSTS.find(function(p){return p.id===id;})||{};
+    var done=function(){toast(cp.platform==="linkedin"?"Copied. In LinkedIn, add the "+(cp.pdf?"slides PDF":isVideo(cp.image)?"video":"picture")+" FIRST, then paste.":"Copied. Paste it on "+(PLAT_NAME[(POSTS.find(function(p){return p.id===id;})||{}).platform]||"the site"));};
     if(navigator.clipboard)navigator.clipboard.writeText(text).then(done,function(){$("pt"+id).select();document.execCommand("copy");done();});
     else{$("pt"+id).select();document.execCommand("copy");done();}
     return;
@@ -911,8 +913,8 @@ function prepareLinkedIn(text,raw){
   link.href=file;link.download="";link.target="_blank";link.rel="noopener noreferrer";
   document.body.appendChild(link);link.click();link.remove();
   window.open(ARTICLE_CHANNELS.linkedin.url,"_blank","noopener,noreferrer");
-  copied.then(function(){toast("Text copied. Attach the file in LinkedIn and paste the text.");})
-    .catch(function(){window.prompt("Copy this post manually, then attach the file in LinkedIn.",text);});
+  copied.then(function(){toast("Text copied. In LinkedIn, add the file FIRST, then paste the text.");})
+    .catch(function(){window.prompt("Copy this post manually. In LinkedIn, add the file FIRST, then paste the text.",text);});
 }
 function articleMedia(a){
   var image=linkedFile(a.shareImage);
