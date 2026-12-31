@@ -763,8 +763,19 @@ function postCard(p){
     +(done?'<div class="meta">Posted '+esc(fmtDate(p.posted_at))+(p.remote_id?" · id "+esc(p.remote_id):"")+'</div>':'')
     +'<div class="row" style="margin:0">'+b+'</div></div>';
 }
+/* FRESH LINKS: Facebook saves the picture for every link it has seen before.
+   Each copy adds a new v= number to shellkey.company links, so Facebook
+   treats it as a new link and loads today's picture, never an old one.
+   The utm tracking stays the same. */
+function freshLinks(text){
+  var v=Date.now().toString(36);
+  return String(text||"").replace(/https:\/\/(www\.)?shellkey\.company\/[^\s<>"]*/g,function(u){
+    try{var x=new URL(u);x.searchParams.set("v",v);return x.toString();}catch(e){return u;}
+  });
+}
 function postAction(id,act,btn){
   var text=$("pt"+id)?$("pt"+id).value:"";
+  if(act==="copy"||act==="copygroup"){text=freshLinks(text);if($("pt"+id))$("pt"+id).value=text;}
   var busy=function(on){btn.disabled=on;if(on){btn.dataset.l=btn.textContent;btn.textContent="Working…";}else if(btn.dataset.l)btn.textContent=btn.dataset.l;};
   if(act==="li-file"){
     var post=POSTS.find(function(p){return +p.id===id&&p.platform==="linkedin";});
@@ -886,6 +897,7 @@ function articleDestination(a,channel){
 }
 /* ================= END ARTICLE SHARING SAFETY =================== */
 function articleCopy(text){
+  text=freshLinks(text);
   if(navigator.clipboard && window.isSecureContext)return navigator.clipboard.writeText(text);
   var t=document.createElement("textarea");t.value=text;t.style.position="fixed";t.style.left="-10000px";document.body.appendChild(t);t.select();
   var ok=document.execCommand("copy");t.remove();return ok?Promise.resolve():Promise.reject(new Error("Clipboard unavailable"));
