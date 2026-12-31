@@ -1,6 +1,13 @@
 /crm.html
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
+/team
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/doc
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
 /team.html
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
