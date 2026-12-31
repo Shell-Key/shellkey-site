@@ -1009,7 +1009,7 @@ SCRIPT = """  <script src="{root}assets/site.js?v={build}" defer></script>
 SITE = "https://shellkey.company"
 BUILD = time.strftime("%Y%m%d%H%M")   # cache-buster for css/js — changes every build
 
-def seo(title, desc, root="", path="", image="assets/img/social/og-image.jpg"):
+def seo(title, desc, root="", path="", image="assets/img/social/og-plant.jpg"):
     """Favicons, canonical, Open Graph, Twitter card and Organization schema."""
     url = SITE + "/" + path.lstrip("/")
     return f"""  <link rel="canonical" href="{url}" />
@@ -1060,7 +1060,7 @@ ORG_SCHEMA = """  <script type="application/ld+json">
       "width": 512,
       "height": 512
     },
-    "image": "https://shellkey.company/assets/img/social/og-image.jpg",
+    "image": "https://shellkey.company/assets/img/social/og-plant.jpg",
     "description": "Digital project controls for industrial execution \\u2014 Power BI dashboards, mobile and desktop field applications, business portals, training and SOPs for turnarounds, refineries, LNG and petrochemical projects.",
     "email": "support@shellkey.company",
     "telephone": "+1-337-254-8321",
@@ -1097,7 +1097,7 @@ def head(title, desc, root="", path="", schema="", image=None):
   <meta name="description" content="{desc}" />
   <link rel="stylesheet" href="{root}assets/styles.css?v={BUILD}" />
   <link rel="stylesheet" href="{root}assets/store.css?v={BUILD}" />
-{seo(title, desc, root, path, image or "assets/img/social/og-image.jpg")}{SITE_SCHEMA}{schema}{analytics()}</head>
+{seo(title, desc, root, path, image or "assets/img/social/og-plant.jpg")}{SITE_SCHEMA}{schema}{analytics()}</head>
 <body>
 """
 

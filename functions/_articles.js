@@ -226,7 +226,7 @@ async function shell(env, request) {
 }
 const fill = (tpl, v) => {
   let out = tpl.replaceAll("{{TITLE}}", esc(v.title)).replaceAll("{{DESC}}", esc(v.desc)).replaceAll("{{PATH}}", v.path).replace("{{BODY}}", v.body);
-  if(v.image) out=out.replaceAll("https://shellkey.company/assets/img/social/og-image.jpg",esc(v.image)).replace(/<meta property="og:image:(?:width|height)"[^>]*>/g,"");
+  if(v.image) out=out.replaceAll("https://shellkey.company/assets/img/social/og-plant.jpg",esc(v.image)).replace(/<meta property="og:image:(?:width|height)"[^>]*>/g,"");
   return out;
 };
 const page = (html, status = 200) => new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" } });
@@ -239,7 +239,7 @@ const page = (html, status = 200) => new Response(html, { status, headers: { "co
    const track=url=>{const u=new URL(url,BRAND.site);u.searchParams.set("utm_source","article");u.searchParams.set("utm_medium","web");u.searchParams.set("utm_campaign","a"+a.id);return u.toString();};
    const store=track(p?"/store#"+p.slug:"/store"), details=track(p?.url||"/store");
    const action=p?.slug==="eli"?track("/?interest=eli#contact"):p?.demo?track("/demo.html?item="+encodeURIComponent(p.slug)):details;
-   return {store,details,action,label:p?.slug==="eli"?"Request demonstration":p?.demo?"Try free demo":"View product",image:new URL(p?.img||"assets/img/social/og-image.jpg",BRAND.site+"/").toString()};
+   return {store,details,action,label:p?.slug==="eli"?"Request demonstration":p?.demo?"Try free demo":"View product",image:new URL(p?.img||"assets/img/social/og-plant.jpg",BRAND.site+"/").toString()};
  }
  function articleCover(a,l,p){return '<a class="sk-article-cover" href="'+esc(l.details)+'" aria-label="'+esc("View "+(p?.name||"Shell Key store"))+'"><img src="'+esc(l.image)+'" alt="'+esc(p?.name||a.title)+'" loading="lazy" /></a>';}
  function articleActions(l,slug){return '<div class="sk-article-actions">'+(slug?'<a class="btn btn-primary" href="/articles/'+esc(slug)+'">Read article</a>':'')+'<a class="btn btn-ghost" href="'+esc(l.action)+'">'+esc(l.label)+'</a></div>';}
