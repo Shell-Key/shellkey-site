@@ -1204,6 +1204,13 @@
    ],
    "mode": "testing",
    "ranked": false
+  },
+  "2027-01-01": {
+   "slots": [
+    15
+   ],
+   "mode": "testing",
+   "ranked": false
   }
  }
 }
